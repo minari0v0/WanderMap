@@ -200,6 +200,34 @@ export default function SettingsPage() {
       }
       setIsInitializing(false)
     })
+
+    // OAuth 계정 연결 콜백 결과 처리
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search)
+      const oauthLinked = params.get("oauthLinked")
+      const oauthError = params.get("oauthError")
+      if (oauthLinked) {
+        const label =
+          oauthLinked === "GOOGLE"
+            ? "구글"
+            : oauthLinked === "KAKAO"
+              ? "카카오"
+              : oauthLinked === "NAVER"
+                ? "네이버"
+                : oauthLinked
+        showToast(`${label} 계정이 성공적으로 연결되었습니다.`, "success")
+        window.history.replaceState({}, "", "/settings")
+      } else if (oauthError) {
+        const errMsg =
+          oauthError === "ALREADY_LINKED"
+            ? "이미 다른 WanderMap 계정에 연결된 소셜 계정입니다."
+            : oauthError === "OAUTH_CANCELLED"
+              ? "소셜 계정 연결이 취소되었습니다."
+              : "소셜 계정 연결 중 오류가 발생했습니다. 다시 시도해 주세요."
+        showToast(errMsg, "error")
+        window.history.replaceState({}, "", "/settings")
+      }
+    }
   }, [router])
 
   // 전역 유저 업데이트 이벤트 수신
@@ -459,7 +487,7 @@ export default function SettingsPage() {
       authService.setSession(updatedUser)
       setIsVerifyModalOpen(false)
       setIsVerificationSent(false)
-      showToast("이메일 본인 인증이 성공적으로 완료되었습니다!", "success")
+      showToast("이메일 인증이 완료되었습니다.", "success")
     } catch (err: any) {
       const msg =
         err.response?.data?.error ||
@@ -471,7 +499,7 @@ export default function SettingsPage() {
     }
   }
 
-  // 소셜 계정 연동 / 해제
+  // 소셜 계정 연동 / 해제 (실제 OAuth 2.0 LINK 플로우 연동)
   const handleToggleSocialLink = async (
     providerKey: "NAVER" | "KAKAO" | "GOOGLE",
     label: string
@@ -480,43 +508,60 @@ export default function SettingsPage() {
     const linkedList = user.linkedProviders || []
     const isLinked = user.provider === providerKey || linkedList.includes(providerKey)
 
-    if (user.provider === providerKey) {
-      showToast(`${label} 계정은 최초 가입된 주 계정으로 연동 해제할 수 없습니다.`, "info")
-      return
-    }
-
     if (isLinked) {
+      const hasPassword = user.hasPassword ?? user.provider === "LOCAL"
+      const otherSocials = linkedList.filter((p) => p !== providerKey)
+      if (!hasPassword && otherSocials.length === 0) {
+        showToast(
+          "비밀번호가 설정되지 않은 계정은 마지막 소셜 연동을 해제할 수 없습니다. 아래에서 먼저 비밀번호를 설정해 주세요.",
+          "warning"
+        )
+        return
+      }
       showConfirm(`정말로 ${label} 계정 연동을 해제하시겠습니까?`, async () => {
         try {
           const updated = await authService.unlinkSocial(user.id, providerKey)
           setUser(updated)
           showToast(`${label} 계정 연동이 해제되었습니다.`, "success")
         } catch (err: any) {
-          showToast(err.response?.data?.error || "연동 해제에 실패했습니다.", "error")
+          showToast(
+            err.response?.data?.error ||
+              err.response?.data?.message ||
+              "연동 해제에 실패했습니다.",
+            "error"
+          )
         }
       })
     } else {
       try {
-        const updated = await authService.linkSocial(user.id, providerKey)
-        setUser(updated)
-        showToast(`${label} 계정이 성공적으로 연동되었습니다.`, "success")
+        const authorizeUrl = await authService.createOAuthLinkUrl(
+          providerKey.toLowerCase() as "google" | "kakao" | "naver"
+        )
+        window.location.href = authorizeUrl
       } catch (err: any) {
-        showToast(err.response?.data?.error || "소셜 계정 연동에 실패했습니다.", "error")
+        showToast(
+          err.response?.data?.error ||
+            err.response?.data?.message ||
+            `${label} 계정 연결을 시작할 수 없습니다.`,
+          "error"
+        )
       }
     }
   }
 
-  // 비밀번호 변경 처리
+  // 비밀번호 설정 (소셜 계정 이메일 로그인 통합) / 비밀번호 변경
   const handlePasswordChangeSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!user) return
 
-    if (!currentPassword) {
+    const hasExistingPassword = user.hasPassword ?? user.provider === "LOCAL"
+
+    if (hasExistingPassword && !currentPassword) {
       showToast("현재 비밀번호를 입력해 주세요.", "warning")
       return
     }
-    if (newPassword.length < 8) {
-      showToast("새 비밀번호는 영문과 숫자를 포함하여 8자 이상이어야 합니다.", "warning")
+    if (!/^(?=.*[A-Za-z])(?=.*\d).{8,20}$/.test(newPassword)) {
+      showToast("비밀번호는 영문과 숫자를 포함하여 8~20자여야 합니다.", "warning")
       return
     }
     if (newPassword !== newPasswordConfirm) {
@@ -526,16 +571,24 @@ export default function SettingsPage() {
 
     setIsChangingPassword(true)
     try {
-      await authService.changePassword({
+      const res = await authService.changePassword({
         userId: user.id,
-        currentPassword,
+        currentPassword: hasExistingPassword ? currentPassword : undefined,
         newPassword,
         newPasswordConfirm,
       })
+      if (res.user) {
+        setUser(res.user)
+      }
       setCurrentPassword("")
       setNewPassword("")
       setNewPasswordConfirm("")
-      showToast("비밀번호가 안전하게 변경되었습니다.", "success")
+      showToast(
+        hasExistingPassword
+          ? "비밀번호가 안전하게 변경되었습니다."
+          : "비밀번호가 설정되었습니다. 이제 이메일로도 로그인할 수 있습니다.",
+        "success"
+      )
     } catch (err: any) {
       const msg =
         err.response?.data?.error ||
@@ -549,10 +602,18 @@ export default function SettingsPage() {
 
   // 로그아웃 확인
   const handleConfirmLogout = () => {
-    showConfirm("정말 로그아웃 하시겠습니까?", async () => {
-      await authService.logout()
-      router.push("/")
-    })
+    showConfirm(
+      "정말 로그아웃 하시겠습니까?",
+      async () => {
+        await authService.logout()
+        router.push("/")
+      },
+      {
+        title: "로그아웃",
+        confirmText: "로그아웃",
+        cancelText: "취소",
+      }
+    )
   }
 
   // 회원 탈퇴 확인
@@ -568,6 +629,12 @@ export default function SettingsPage() {
         } catch (err: any) {
           showToast(err.response?.data?.error || "회원 탈퇴 처리 중 오류가 발생했습니다.", "error")
         }
+      },
+      {
+        title: "회원 탈퇴",
+        type: "error",
+        confirmText: "탈퇴하기",
+        cancelText: "취소",
       }
     )
   }
@@ -1103,91 +1170,112 @@ export default function SettingsPage() {
                       </div>
                     </div>
 
-                    {/* 4. 비밀번호 변경 (LOCAL 계정) */}
-                    {user.provider === "LOCAL" && (
-                      <div className="bg-white rounded-[28px] p-6 lg:p-8 border border-[#E2E2DA] shadow-xs flex flex-col gap-5">
-                        <div className="flex items-center gap-2.5">
-                          <Lock className="size-5 text-[#1A9E7A]" />
-                          <h3 className="font-extrabold text-lg text-[#18181B]">비밀번호 변경</h3>
-                        </div>
-
-                        <form onSubmit={handlePasswordChangeSubmit} className="space-y-4">
+                    {/* 4. 비밀번호 변경 / 소셜 계정 이메일 로그인 통합 (비밀번호 최초 설정) */}
+                    {(() => {
+                      const hasExistingPassword =
+                        user.hasPassword ?? user.provider === "LOCAL"
+                      return (
+                        <div className="bg-white rounded-[28px] p-6 lg:p-8 border border-[#E2E2DA] shadow-xs flex flex-col gap-5">
                           <div>
-                            <label className="block text-sm font-bold text-[#27272A] mb-1.5">
-                              현재 비밀번호
-                            </label>
-                            <input
-                              type="password"
-                              value={currentPassword}
-                              onChange={(e) => setCurrentPassword(e.target.value)}
-                              placeholder="현재 사용 중인 비밀번호 입력"
-                              className="w-full h-12 rounded-2xl border border-[#E2E2DA] bg-[#F7F7F2] focus:bg-white px-4 text-[15px] font-medium outline-none focus:border-[#1A9E7A] transition"
-                            />
+                            <div className="flex items-center gap-2.5">
+                              <Lock className="size-5 text-[#1A9E7A]" />
+                              <h3 className="font-extrabold text-lg text-[#18181B]">
+                                {hasExistingPassword
+                                  ? "비밀번호 변경"
+                                  : "이메일 로그인 연결 (비밀번호 설정)"}
+                              </h3>
+                            </div>
+                            {!hasExistingPassword && (
+                              <p className="text-sm text-[#6B6B72] mt-1 font-medium">
+                                비밀번호를 설정해 두면 소셜 로그인 없이 현재 이메일({user.email})로도 로그인할 수 있습니다.
+                              </p>
+                            )}
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div>
-                              <label className="block text-sm font-bold text-[#27272A] mb-1.5">
-                                새 비밀번호
-                              </label>
-                              <input
-                                type="password"
-                                value={newPassword}
-                                onChange={(e) => setNewPassword(e.target.value)}
-                                placeholder="영문 + 숫자 포함 8~20자"
-                                className="w-full h-12 rounded-2xl border border-[#E2E2DA] bg-[#F7F7F2] focus:bg-white px-4 text-[15px] font-medium outline-none focus:border-[#1A9E7A] transition"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-sm font-bold text-[#27272A] mb-1.5">
-                                새 비밀번호 확인
-                              </label>
-                              <input
-                                type="password"
-                                value={newPasswordConfirm}
-                                onChange={(e) => setNewPasswordConfirm(e.target.value)}
-                                placeholder="새 비밀번호 한 번 더 입력"
-                                className={`w-full h-12 rounded-2xl border bg-[#F7F7F2] focus:bg-white px-4 text-[15px] font-medium outline-none transition ${
-                                  newPasswordConfirm.length > 0
-                                    ? newPassword === newPasswordConfirm
-                                      ? "border-[#1A9E7A]"
-                                      : "border-rose-400"
-                                    : "border-[#E2E2DA] focus:border-[#1A9E7A]"
-                                }`}
-                              />
-                              {newPasswordConfirm.length > 0 && (
-                                <p
-                                  className={`text-xs font-bold mt-1.5 pl-1 ${
-                                    newPassword === newPasswordConfirm
-                                      ? "text-[#1A9E7A]"
-                                      : "text-rose-500"
+                          <form onSubmit={handlePasswordChangeSubmit} className="space-y-4">
+                            {hasExistingPassword && (
+                              <div>
+                                <label className="block text-sm font-bold text-[#27272A] mb-1.5">
+                                  현재 비밀번호
+                                </label>
+                                <input
+                                  type="password"
+                                  value={currentPassword}
+                                  onChange={(e) => setCurrentPassword(e.target.value)}
+                                  placeholder="현재 사용 중인 비밀번호 입력"
+                                  className="w-full h-12 rounded-2xl border border-[#E2E2DA] bg-[#F7F7F2] focus:bg-white px-4 text-[15px] font-medium outline-none focus:border-[#1A9E7A] transition"
+                                />
+                              </div>
+                            )}
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              <div>
+                                <label className="block text-sm font-bold text-[#27272A] mb-1.5">
+                                  새 비밀번호
+                                </label>
+                                <input
+                                  type="password"
+                                  value={newPassword}
+                                  onChange={(e) => setNewPassword(e.target.value)}
+                                  placeholder="영문 + 숫자 포함 8~20자"
+                                  className="w-full h-12 rounded-2xl border border-[#E2E2DA] bg-[#F7F7F2] focus:bg-white px-4 text-[15px] font-medium outline-none focus:border-[#1A9E7A] transition"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-sm font-bold text-[#27272A] mb-1.5">
+                                  새 비밀번호 확인
+                                </label>
+                                <input
+                                  type="password"
+                                  value={newPasswordConfirm}
+                                  onChange={(e) => setNewPasswordConfirm(e.target.value)}
+                                  placeholder="새 비밀번호 한 번 더 입력"
+                                  className={`w-full h-12 rounded-2xl border bg-[#F7F7F2] focus:bg-white px-4 text-[15px] font-medium outline-none transition ${
+                                    newPasswordConfirm.length > 0
+                                      ? newPassword === newPasswordConfirm
+                                        ? "border-[#1A9E7A]"
+                                        : "border-rose-400"
+                                      : "border-[#E2E2DA] focus:border-[#1A9E7A]"
                                   }`}
-                                >
-                                  {newPassword === newPasswordConfirm
-                                    ? "비밀번호가 일치합니다."
-                                    : "비밀번호가 일치하지 않습니다."}
-                                </p>
-                              )}
+                                />
+                                {newPasswordConfirm.length > 0 && (
+                                  <p
+                                    className={`text-xs font-bold mt-1.5 pl-1 ${
+                                      newPassword === newPasswordConfirm
+                                        ? "text-[#1A9E7A]"
+                                        : "text-rose-500"
+                                    }`}
+                                  >
+                                    {newPassword === newPasswordConfirm
+                                      ? "비밀번호가 일치합니다."
+                                      : "비밀번호가 일치하지 않습니다."}
+                                  </p>
+                                )}
+                              </div>
                             </div>
-                          </div>
 
-                          <div className="pt-1">
-                            <button
-                              type="submit"
-                              disabled={
-                                isChangingPassword ||
-                                !currentPassword ||
-                                !newPassword ||
-                                newPassword !== newPasswordConfirm
-                              }
-                              className="px-6 h-12 rounded-2xl bg-[#18181B] hover:bg-[#27272A] text-sm font-extrabold text-white transition disabled:opacity-40 cursor-pointer"
-                            >
-                              {isChangingPassword ? "변경 중..." : "비밀번호 변경하기"}
-                            </button>
-                          </div>
-                        </form>
-                      </div>
-                    )}
+                            <div className="pt-1">
+                              <button
+                                type="submit"
+                                disabled={
+                                  isChangingPassword ||
+                                  (hasExistingPassword && !currentPassword) ||
+                                  !newPassword ||
+                                  newPassword !== newPasswordConfirm
+                                }
+                                className="px-6 h-12 rounded-2xl bg-[#18181B] hover:bg-[#27272A] text-sm font-extrabold text-white transition disabled:opacity-40 cursor-pointer"
+                              >
+                                {isChangingPassword
+                                  ? "저장 중..."
+                                  : hasExistingPassword
+                                    ? "비밀번호 변경하기"
+                                    : "비밀번호 설정하기"}
+                              </button>
+                            </div>
+                          </form>
+                        </div>
+                      )
+                    })()}
 
                     {/* 5. 로그인 기록 (간결한 세션 정보 + 우측 소프트 로즈 로그아웃 버튼) */}
                     <div className="bg-white rounded-[28px] p-6 lg:p-8 border border-[#E2E2DA] shadow-xs flex flex-col gap-4">

@@ -8,6 +8,7 @@ export interface UserResponse {
   profileImage?: string | null
   bio?: string | null
   emailVerified: boolean
+  hasPassword?: boolean
   provider: string
   linkedProviders?: string[]
   createdAt: string
@@ -17,6 +18,15 @@ export interface AuthTokenResponse {
   user: UserResponse
   accessToken: string
   refreshToken: string
+  redirect?: string
+}
+
+export interface PendingSocialSignup {
+  provider: "GOOGLE" | "KAKAO" | "NAVER" | string
+  suggestedNickname: string
+  oauthProfileImage?: string | null
+  hasOauthProfileImage: boolean
+  defaultProfileImage: string
 }
 
 export interface SignupRequest {
@@ -174,8 +184,101 @@ export const authService = {
     return response.data
   },
 
-  changePassword: async (payload: PasswordChangePayload): Promise<{ message: string }> => {
-    const response = await apiClient.post<{ message: string }>("/api/auth/password", payload)
+  changePassword: async (
+    payload: PasswordChangePayload
+  ): Promise<{ message: string; user?: UserResponse }> => {
+    const response = await apiClient.post<{ message: string; user?: UserResponse }>(
+      "/api/auth/password",
+      payload
+    )
+    if (response.data.user && response.data.user.id) {
+      authService.setSession(response.data.user)
+    }
+    return response.data
+  },
+
+  requestPasswordReset: async (email: string): Promise<{ message: string }> => {
+    const response = await apiClient.post<{ message: string }>(
+      "/api/auth/password-reset/request",
+      { email }
+    )
+    return response.data
+  },
+
+  verifyPasswordResetToken: async (token: string): Promise<{ valid: boolean }> => {
+    const response = await apiClient.get<{ valid: boolean }>(
+      "/api/auth/password-reset/verify",
+      { params: { token } }
+    )
+    return response.data
+  },
+
+  confirmPasswordReset: async (payload: {
+    token: string
+    newPassword: string
+    newPasswordConfirm: string
+  }): Promise<{ message: string }> => {
+    const response = await apiClient.post<{ message: string }>(
+      "/api/auth/password-reset/confirm",
+      payload
+    )
+    return response.data
+  },
+
+  getOAuthLoginUrl: (
+    provider: "google" | "kakao" | "naver",
+    redirect = "/"
+  ): string => {
+    const baseUrl = (
+      process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"
+    ).replace(/\/+$/, "")
+    const safeRedirect = redirect.startsWith("/") ? redirect : "/"
+    return `${baseUrl}/api/auth/oauth/${provider}/authorize?redirect=${encodeURIComponent(
+      safeRedirect
+    )}`
+  },
+
+  createOAuthLinkUrl: async (
+    provider: "google" | "kakao" | "naver"
+  ): Promise<string> => {
+    const response = await apiClient.post<{ authorizeUrl: string }>(
+      `/api/auth/oauth/${provider}/link-url`
+    )
+    return response.data.authorizeUrl
+  },
+
+  exchangeOAuthCode: async (code: string): Promise<AuthTokenResponse> => {
+    const response = await apiClient.post<AuthTokenResponse>(
+      "/api/auth/oauth/exchange",
+      { code }
+    )
+    return response.data
+  },
+
+  getPendingOAuthSignup: async (ticket: string): Promise<PendingSocialSignup> => {
+    const response = await apiClient.get<PendingSocialSignup>(
+      `/api/auth/oauth/pending/${encodeURIComponent(ticket)}`
+    )
+    return response.data
+  },
+
+  getRandomNickname: async (): Promise<string> => {
+    const response = await apiClient.get<{ nickname: string }>(
+      "/api/auth/oauth/random-nickname"
+    )
+    return response.data.nickname
+  },
+
+  completeSocialSignup: async (payload: {
+    ticket: string
+    nickname: string
+    useOauthProfileImage: boolean
+    defaultProfileImage?: string
+  }): Promise<AuthTokenResponse> => {
+    const response = await apiClient.post<AuthTokenResponse>(
+      "/api/auth/oauth/complete-signup",
+      payload
+    )
     return response.data
   },
 
@@ -271,6 +374,9 @@ export const authService = {
     localStorage.setItem("profileImage", resolvedAvatar)
     localStorage.setItem("bio", user.bio || "")
     localStorage.setItem("emailVerified", String(user.emailVerified))
+    if (user.hasPassword !== undefined) {
+      localStorage.setItem("hasPassword", String(user.hasPassword))
+    }
     localStorage.setItem("provider", user.provider || "LOCAL")
     localStorage.setItem("linkedProviders", JSON.stringify(user.linkedProviders || []))
     window.dispatchEvent(
@@ -289,6 +395,7 @@ export const authService = {
     localStorage.removeItem("profileImage")
     localStorage.removeItem("bio")
     localStorage.removeItem("emailVerified")
+    localStorage.removeItem("hasPassword")
     localStorage.removeItem("provider")
     localStorage.removeItem("linkedProviders")
     localStorage.removeItem("accessToken")
@@ -315,6 +422,10 @@ export const authService = {
       profileImage: localStorage.getItem("profileImage") || DEFAULT_PROFILE_IMAGE,
       bio: localStorage.getItem("bio") || "나만의 특별한 여정을 기록하고 관리하고 있습니다.",
       emailVerified: localStorage.getItem("emailVerified") === "true",
+      hasPassword:
+        localStorage.getItem("hasPassword") !== null
+          ? localStorage.getItem("hasPassword") === "true"
+          : (localStorage.getItem("provider") || "LOCAL") === "LOCAL",
       provider: localStorage.getItem("provider") || "LOCAL",
       linkedProviders,
       createdAt: "",

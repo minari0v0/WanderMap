@@ -5,7 +5,34 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { GradientBackground } from "@/components/ui/jade-sky"
 import { SignInPage } from "@/components/ui/sign-in"
 import { authService } from "@/lib/auth-service"
-import { X, ShieldCheck, FileText } from "lucide-react"
+import { X, ShieldCheck, FileText, Mail, CheckCircle2 } from "lucide-react"
+
+function mapOAuthErrorMessage(code: string | null, provider?: string | null, email?: string | null): string | null {
+  if (!code) return null
+  const providerLabel =
+    provider === "GOOGLE"
+      ? "구글"
+      : provider === "KAKAO"
+        ? "카카오"
+        : provider === "NAVER"
+          ? "네이버"
+          : "소셜"
+
+  switch (code) {
+    case "EMAIL_EXISTS":
+      return email
+        ? `이미 가입된 이메일(${email})입니다. 기존 계정으로 로그인한 뒤 설정에서 소셜 계정을 연결해 주세요.`
+        : "이미 가입된 이메일입니다. 기존 계정으로 로그인한 뒤 설정에서 소셜 계정을 연결해 주세요."
+    case "NOT_CONFIGURED":
+      return `${providerLabel} 간편 로그인 키가 아직 설정되지 않았습니다.`
+    case "OAUTH_CANCELLED":
+      return "소셜 로그인이 취소되었습니다."
+    case "INVALID_STATE":
+      return "소셜 로그인 인증 세션이 만료되었습니다. 다시 시도해 주세요."
+    default:
+      return "소셜 로그인 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."
+  }
+}
 
 function LoginContent() {
   const router = useRouter()
@@ -19,7 +46,20 @@ function LoginContent() {
   const [mode, setMode] = useState<"signin" | "signup">(initialMode)
   const [isLoading, setIsLoading] = useState(false)
   const [loginMethod, setLoginMethod] = useState<string | null>(null)
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [errorMessage, setErrorMessage] = useState<string | null>(() =>
+    mapOAuthErrorMessage(
+      searchParams.get("oauthError"),
+      searchParams.get("provider"),
+      searchParams.get("email")
+    )
+  )
+
+  // 비밀번호 찾기 모달 상태
+  const [isResetModalOpen, setIsResetModalOpen] = useState(false)
+  const [resetEmail, setResetEmail] = useState("")
+  const [isSendingReset, setIsSendingReset] = useState(false)
+  const [resetResultMessage, setResetResultMessage] = useState<string | null>(null)
+  const [resetErrorMessage, setResetErrorMessage] = useState<string | null>(null)
 
   // 약관 모달 상태
   const [modalType, setModalType] = useState<"terms" | "privacy" | null>(null)
@@ -95,9 +135,39 @@ function LoginContent() {
     }
   }
 
-  // SNS 간편 로그인 (OAuth 2.0 공식 연동 준비 중 안내)
-  const handleSocialSignIn = (provider: string) => {
-    setErrorMessage(`${provider} 간편 로그인은 OAuth 2.0 연동 준비 중입니다. 이메일 계정을 이용해 주세요.`)
+  // SNS 간편 로그인 / 간편 회원가입 (구글·카카오·네이버 OAuth 2.0)
+  const handleSocialSignIn = (provider: "google" | "kakao" | "naver", label: string) => {
+    setErrorMessage(null)
+    setIsLoading(true)
+    setLoginMethod(label)
+    window.location.href = authService.getOAuthLoginUrl(provider, redirectTo)
+  }
+
+  // 비밀번호 찾기 메일 발송 (계정 존재 여부 미노출)
+  const handleRequestPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setResetErrorMessage(null)
+    const trimmed = resetEmail.trim()
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setResetErrorMessage("올바른 이메일 주소를 입력해 주세요.")
+      return
+    }
+    setIsSendingReset(true)
+    try {
+      const res = await authService.requestPasswordReset(trimmed)
+      setResetResultMessage(
+        res.message ||
+          "입력하신 이메일로 비밀번호 재설정 안내 메일을 보냈습니다. 메일함을 확인해 주세요."
+      )
+    } catch (err: any) {
+      setResetErrorMessage(
+        err.response?.data?.error ||
+          err.response?.data?.message ||
+          "요청 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."
+      )
+    } finally {
+      setIsSendingReset(false)
+    }
   }
 
   if (isCheckingAuth) {
@@ -123,10 +193,15 @@ function LoginContent() {
           onModeChange={setMode}
           onSignIn={handleSignIn}
           onSignUp={handleSignUp}
-          onGoogleSignIn={() => handleSocialSignIn("Google")}
-          onKakaoSignIn={() => handleSocialSignIn("Kakao")}
-          onNaverSignIn={() => handleSocialSignIn("Naver")}
-          onResetPassword={() => alert("비밀번호 재설정 기능은 준비 중입니다.")}
+          onGoogleSignIn={() => handleSocialSignIn("google", "Google")}
+          onKakaoSignIn={() => handleSocialSignIn("kakao", "Kakao")}
+          onNaverSignIn={() => handleSocialSignIn("naver", "Naver")}
+          onResetPassword={() => {
+            setResetEmail("")
+            setResetResultMessage(null)
+            setResetErrorMessage(null)
+            setIsResetModalOpen(true)
+          }}
           onOpenTerms={() => setModalType("terms")}
           onOpenPrivacy={() => setModalType("privacy")}
           onBack={() => router.push("/")}
@@ -135,6 +210,72 @@ function LoginContent() {
           errorMessage={errorMessage}
         />
       </div>
+
+      {/* 비밀번호 찾기 모달 */}
+      {isResetModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="relative w-full max-w-md rounded-3xl border border-[#E2E2DA] bg-white p-6 sm:p-7 shadow-2xl space-y-5">
+            <div className="flex items-center justify-between border-b border-[#E2E2DA] pb-3">
+              <div className="flex items-center gap-2">
+                <Mail className="size-5 text-[#1A9E7A]" />
+                <h3 className="text-lg font-extrabold text-[#18181B]">비밀번호 찾기</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsResetModalOpen(false)}
+                className="flex size-8 items-center justify-center rounded-full hover:bg-slate-100 transition text-[#6B6B72] cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            {resetResultMessage ? (
+              <div className="space-y-4">
+                <div className="rounded-2xl bg-[#EDFAF4] border border-[#BDEBDC] p-4 flex items-start gap-2.5">
+                  <CheckCircle2 className="size-5 text-[#1A9E7A] shrink-0 mt-0.5" />
+                  <p className="text-xs sm:text-sm font-semibold text-[#18181B] leading-relaxed">
+                    {resetResultMessage}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsResetModalOpen(false)}
+                  className="w-full rounded-xl bg-[#18181B] hover:bg-[#27272A] py-3 text-xs font-bold text-white transition cursor-pointer"
+                >
+                  확인
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleRequestPasswordReset} className="space-y-4">
+                <p className="text-xs sm:text-sm text-[#52525B] leading-relaxed">
+                  가입 시 사용한 이메일 주소를 입력하시면 비밀번호 재설정 링크를 보내드립니다.
+                </p>
+
+                {resetErrorMessage && (
+                  <p className="text-xs font-semibold text-rose-500">{resetErrorMessage}</p>
+                )}
+
+                <input
+                  type="email"
+                  value={resetEmail}
+                  onChange={(e) => setResetEmail(e.target.value)}
+                  placeholder="이메일 주소 입력"
+                  autoFocus
+                  className="w-full h-11 rounded-xl border border-[#E2E2DA] bg-[#F7F7F2] focus:bg-white px-3.5 text-sm font-medium text-[#18181B] outline-none focus:border-[#1A9E7A] transition"
+                />
+
+                <button
+                  type="submit"
+                  disabled={isSendingReset}
+                  className="w-full rounded-xl bg-[#1A9E7A] hover:bg-[#158063] py-3 text-xs sm:text-sm font-bold text-white transition disabled:opacity-50 cursor-pointer"
+                >
+                  {isSendingReset ? "발송 중..." : "재설정 링크 보내기"}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* 약관 및 개인정보 처리방침 모달 다이얼로그 */}
       {modalType && (

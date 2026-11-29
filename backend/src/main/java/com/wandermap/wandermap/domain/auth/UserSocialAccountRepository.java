@@ -8,6 +8,7 @@ import java.util.Optional;
 public interface UserSocialAccountRepository extends JpaRepository<UserSocialAccount, Long> {
     List<UserSocialAccount> findByUserId(Long userId);
     Optional<UserSocialAccount> findByUserIdAndProvider(Long userId, String provider);
+    Optional<UserSocialAccount> findByProviderAndOauthId(String provider, String oauthId);
     void deleteByUserIdAndProvider(Long userId, String provider);
     void deleteByUserId(Long userId);
 }
