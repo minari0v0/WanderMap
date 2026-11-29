@@ -119,7 +119,11 @@ export function WorkspaceSidebar({
   }
 
   function handleConfirmLogout() {
-    showConfirm("정말 로그아웃 하시겠습니까?", handleLogout)
+    showConfirm("정말 로그아웃 하시겠습니까?", handleLogout, {
+      title: "로그아웃",
+      confirmText: "로그아웃",
+      cancelText: "취소",
+    })
   }
 
   useEffect(() => {

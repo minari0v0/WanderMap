@@ -215,39 +215,51 @@ export function SystemAlertProvider({ children }: { children: React.ReactNode })
           />
 
           {/* 알림 모달 카드 */}
-          <div className="relative w-full max-w-sm rounded-3xl bg-white border border-[#E2E2DA] shadow-2xl p-6 space-y-4 z-10 animate-in zoom-in-95 duration-200 select-none text-center">
-            {/* 상태 앰블럼 아이콘 */}
-            <div className="flex justify-center">
-              <span className="flex size-12 items-center justify-center rounded-2xl bg-[#EDFAF4] text-[#1A9E7A] shadow-xs">
-                {alertModal.type === "warning" ? (
-                  <AlertTriangle className="size-6 text-amber-500" />
-                ) : alertModal.type === "error" ? (
-                  <AlertCircle className="size-6 text-rose-500" />
-                ) : (
-                  <Compass className="size-6 text-[#1A9E7A]" />
-                )}
-              </span>
-            </div>
+          <div className="relative w-full max-w-[400px] rounded-3xl bg-white border border-[#E2E2DA] shadow-2xl p-7 space-y-6 z-10 animate-in zoom-in-95 duration-200 select-none text-center">
+            {/* 경고/에러 상태일 때만 아이콘 표시 (일반 확인 팝업은 타이틀·문구 중심으로 깔끔하게) */}
+            {(alertModal.type === "warning" || alertModal.type === "error") && (
+              <div className="flex justify-center">
+                <span
+                  className={`flex size-12 items-center justify-center rounded-2xl ${
+                    alertModal.type === "error"
+                      ? "bg-rose-50 text-rose-500"
+                      : "bg-amber-50 text-amber-500"
+                  }`}
+                >
+                  {alertModal.type === "error" ? (
+                    <AlertCircle className="size-6" />
+                  ) : (
+                    <AlertTriangle className="size-6" />
+                  )}
+                </span>
+              </div>
+            )}
 
             {/* 타이틀 & 메시지 */}
-            <div className="space-y-1.5 px-2">
-              {alertModal.title && (
-                <h3 className="text-base font-black tracking-tight text-[#18181B]">
-                  {alertModal.title}
-                </h3>
+            <div className="space-y-2 px-1">
+              {alertModal.title ? (
+                <>
+                  <h3 className="text-xl font-black tracking-tight text-[#18181B]">
+                    {alertModal.title}
+                  </h3>
+                  <p className="text-sm font-medium text-[#52525B] leading-relaxed whitespace-pre-wrap">
+                    {alertModal.message}
+                  </p>
+                </>
+              ) : (
+                <p className="text-lg font-extrabold tracking-tight text-[#18181B] leading-snug whitespace-pre-wrap">
+                  {alertModal.message}
+                </p>
               )}
-              <p className="text-xs text-[#6B6B72] leading-relaxed whitespace-pre-wrap">
-                {alertModal.message}
-              </p>
             </div>
 
             {/* 버튼 영역 */}
-            <div className="flex items-center justify-center gap-2 pt-2">
+            <div className="flex items-center justify-center gap-2.5 pt-1">
               {alertModal.cancelText && (
                 <button
                   type="button"
                   onClick={handleAlertCancel}
-                  className="flex-1 py-2.5 rounded-xl border border-[#E2E2DA] bg-white hover:bg-slate-50 text-[#6B6B72] font-bold text-xs transition cursor-pointer"
+                  className="flex-1 h-12 rounded-2xl border border-[#E2E2DA] bg-white hover:bg-[#F7F7F2] text-[#52525B] font-extrabold text-sm transition cursor-pointer"
                 >
                   {alertModal.cancelText}
                 </button>
@@ -255,7 +267,11 @@ export function SystemAlertProvider({ children }: { children: React.ReactNode })
               <button
                 type="button"
                 onClick={handleAlertConfirm}
-                className="flex-1 py-2.5 rounded-xl bg-[#1A9E7A] hover:bg-[#158063] text-white font-bold text-xs shadow-md shadow-[#1A9E7A]/20 transition cursor-pointer"
+                className={`flex-1 h-12 rounded-2xl text-white font-extrabold text-sm shadow-sm transition cursor-pointer ${
+                  alertModal.type === "error"
+                    ? "bg-rose-500 hover:bg-rose-600"
+                    : "bg-[#1A9E7A] hover:bg-[#158063]"
+                }`}
                 autoFocus
               >
                 {alertModal.confirmText || "확인"}
