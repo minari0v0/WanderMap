@@ -135,8 +135,45 @@ public class AuthController {
             String newPassword = body.get("newPassword") != null ? String.valueOf(body.get("newPassword")) : null;
             String newPasswordConfirm = body.get("newPasswordConfirm") != null ? String.valueOf(body.get("newPasswordConfirm")) : null;
 
-            authService.changePassword(resolvedUserId, currentPassword, newPassword, newPasswordConfirm);
-            return ResponseEntity.ok(Map.of("message", "비밀번호가 성공적으로 변경되었습니다."));
+            UserResponse updatedUser = authService.changePassword(resolvedUserId, currentPassword, newPassword, newPasswordConfirm);
+            return ResponseEntity.ok(Map.of(
+                    "message", "비밀번호가 성공적으로 변경되었습니다.",
+                    "user", updatedUser
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage(), "message", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/password-reset/request")
+    public ResponseEntity<?> requestPasswordReset(@RequestBody Map<String, String> body) {
+        try {
+            String email = body != null ? body.get("email") : null;
+            authService.requestPasswordReset(email);
+            return ResponseEntity.ok(Map.of(
+                    "message", "입력하신 이메일로 비밀번호 재설정 안내 메일을 보냈습니다. 메일함을 확인해 주세요."
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage(), "message", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/password-reset/verify")
+    public ResponseEntity<?> verifyPasswordResetToken(@RequestParam String token) {
+        boolean valid = authService.verifyPasswordResetToken(token);
+        return ResponseEntity.ok(Map.of("valid", valid));
+    }
+
+    @PostMapping("/password-reset/confirm")
+    public ResponseEntity<?> confirmPasswordReset(@RequestBody Map<String, String> body) {
+        try {
+            String token = body != null ? body.get("token") : null;
+            String newPassword = body != null ? body.get("newPassword") : null;
+            String newPasswordConfirm = body != null ? body.get("newPasswordConfirm") : null;
+            authService.confirmPasswordReset(token, newPassword, newPasswordConfirm);
+            return ResponseEntity.ok(Map.of(
+                    "message", "비밀번호가 성공적으로 변경되었습니다. 새 비밀번호로 로그인해 주세요."
+            ));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage(), "message", e.getMessage()));
         }

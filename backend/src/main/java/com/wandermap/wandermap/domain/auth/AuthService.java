@@ -45,9 +45,14 @@ public class AuthService {
     private final PlaceVoteStore placeVoteStore;
     private final TripInviteCacheStore tripInviteCacheStore;
     private final EmailOtpStore emailOtpStore;
+    private final PasswordResetTokenStore passwordResetTokenStore;
+    private final MailNotificationService mailNotificationService;
     private final TripExpenseRepository tripExpenseRepository;
     private final RefreshTokenStore refreshTokenStore;
     private final PasswordEncoder passwordEncoder;
+
+    @org.springframework.beans.factory.annotation.Value("${app.frontend-url:http://localhost:3000}")
+    private String frontendUrl;
 
     private static final java.util.regex.Pattern PASSWORD_PATTERN =
             java.util.regex.Pattern.compile("^(?=.*[A-Za-z])(?=.*\\d).{8,20}$");
@@ -164,7 +169,7 @@ public class AuthService {
     }
 
     @Transactional
-    public void changePassword(Long userId, String currentPassword, String newPassword, String newPasswordConfirm) {
+    public UserResponse changePassword(Long userId, String currentPassword, String newPassword, String newPasswordConfirm) {
         User user = getUser(userId);
 
         if (newPassword == null || !PASSWORD_PATTERN.matcher(newPassword).matches()) {
@@ -184,6 +189,59 @@ public class AuthService {
         }
 
         user.updatePassword(passwordEncoder.encode(newPassword));
+        return buildUserResponse(user);
+    }
+
+    public void requestPasswordReset(String email) {
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("이메일을 입력해 주세요.");
+        }
+        String normalizedEmail = email.trim().toLowerCase();
+        User user = userRepository.findByEmail(normalizedEmail).orElse(null);
+        if (user == null) {
+            // 계정 존재 여부를 외부에 노출하지 않음 (개인정보 보호)
+            return;
+        }
+        if (passwordResetTokenStore.isCooldownActive(normalizedEmail)) {
+            return;
+        }
+
+        String token = passwordResetTokenStore.issueToken(user.getId(), normalizedEmail);
+        String cleanFrontend = frontendUrl != null ? frontendUrl.replaceAll("/+$", "") : "http://localhost:3000";
+        String resetUrl = cleanFrontend + "/reset-password?token=" + token;
+        mailNotificationService.sendPasswordResetEmail(normalizedEmail, resetUrl);
+    }
+
+    public boolean verifyPasswordResetToken(String token) {
+        return passwordResetTokenStore.resolveUserId(token)
+                .flatMap(userRepository::findById)
+                .isPresent();
+    }
+
+    @Transactional
+    public void confirmPasswordReset(String token, String newPassword, String newPasswordConfirm) {
+        if (token == null || token.isBlank()) {
+            throw new IllegalArgumentException("유효하지 않거나 만료된 비밀번호 재설정 링크입니다.");
+        }
+        if (newPassword == null || !PASSWORD_PATTERN.matcher(newPassword).matches()) {
+            throw new IllegalArgumentException("비밀번호는 영문과 숫자를 포함하여 8~20자여야 합니다.");
+        }
+        if (newPasswordConfirm == null || !newPassword.equals(newPasswordConfirm)) {
+            throw new IllegalArgumentException("비밀번호 확인이 일치하지 않습니다.");
+        }
+
+        Long userId = passwordResetTokenStore.resolveUserId(token)
+                .orElseThrow(() -> new IllegalArgumentException("유효하지 않거나 만료된 비밀번호 재설정 링크입니다."));
+
+        User user = getUser(userId);
+        if (user.getPassword() != null && !user.getPassword().isBlank()
+                && passwordEncoder.matches(newPassword, user.getPassword())) {
+            throw new IllegalArgumentException("현재 사용 중인 비밀번호와 동일한 비밀번호로는 변경할 수 없습니다.");
+        }
+
+        user.updatePassword(passwordEncoder.encode(newPassword));
+        passwordResetTokenStore.consumeToken(token);
+        refreshTokenStore.deleteAllForUser(user.getId());
     }
 
     @Transactional
@@ -212,11 +270,7 @@ public class AuthService {
                 Duration.ofMinutes(EXPIRY_MINUTES),
                 Duration.ofSeconds(RESEND_COOLDOWN_SECONDS)
         );
-
-        System.out.println("\n==========================================");
-        System.out.println("[WanderMap 이메일 인증 코드] " + targetEmail + " -> " + code + " (유효시간 5분)");
-        System.out.println("==========================================\n");
-        log.info("[Email Verification] To: {}, Code: {}", targetEmail, code);
+        mailNotificationService.sendEmailVerificationCode(targetEmail, code);
 
         return code;
     }
@@ -276,6 +330,16 @@ public class AuthService {
     public UserResponse unlinkSocial(Long userId, String provider) {
         User user = getUser(userId);
         String upperProvider = provider.toUpperCase();
+
+        boolean hasPassword = user.getPassword() != null && !user.getPassword().isBlank();
+        List<UserSocialAccount> linkedAccounts = socialAccountRepository.findByUserId(userId);
+        long remainingCount = linkedAccounts.stream()
+                .filter(acc -> !upperProvider.equalsIgnoreCase(acc.getProvider()))
+                .count();
+
+        if (!hasPassword && remainingCount == 0) {
+            throw new IllegalArgumentException("비밀번호가 설정되지 않은 계정은 마지막 소셜 연동을 해제할 수 없습니다. 먼저 비밀번호를 설정해 주세요.");
+        }
 
         socialAccountRepository.deleteByUserIdAndProvider(userId, upperProvider);
         return buildUserResponse(user);

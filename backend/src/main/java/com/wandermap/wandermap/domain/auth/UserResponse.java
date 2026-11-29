@@ -16,6 +16,7 @@ public class UserResponse {
     private String profileImage;
     private String bio;
     private boolean emailVerified;
+    private boolean hasPassword;
     private String provider;
     private List<String> linkedProviders;
     private LocalDateTime createdAt;
@@ -33,6 +34,7 @@ public class UserResponse {
                 .profileImage(user.getProfileImage())
                 .bio(user.getBio())
                 .emailVerified(user.isEmailVerified())
+                .hasPassword(user.getPassword() != null && !user.getPassword().isBlank())
                 .provider(user.getProvider())
                 .linkedProviders(linkedProviders != null ? linkedProviders : Collections.emptyList())
                 .createdAt(user.getCreatedAt())
