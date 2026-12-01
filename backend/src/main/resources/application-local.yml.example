@@ -23,3 +23,8 @@ spring:
 jwt:
   # 최소 32바이트 이상 (생성 예: openssl rand -base64 48)
   secret: wandermap-local-dev-jwt-secret-key-change-me-min-32-bytes
+
+app:
+  google:
+    # Google Cloud Console > Places API (New) 활성화된 서버 API 키
+    maps-api-key: ${GOOGLE_MAPS_API_KEY:}

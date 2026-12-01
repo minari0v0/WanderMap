@@ -70,3 +70,15 @@ app:
     naver:
       client-id: ${OAUTH_NAVER_CLIENT_ID:}
       client-secret: ${OAUTH_NAVER_CLIENT_SECRET:}
+  google:
+    maps-api-key: ${GOOGLE_MAPS_API_KEY:}
+  quota:
+    google-places-search:
+      daily-global: ${QUOTA_GOOGLE_PLACES_DAILY_GLOBAL:150}
+      daily-per-user: ${QUOTA_GOOGLE_PLACES_DAILY_USER:30}
+    google-maps-load:
+      daily-global: ${QUOTA_GOOGLE_MAPS_DAILY_GLOBAL:300}
+      daily-per-user: ${QUOTA_GOOGLE_MAPS_DAILY_USER:50}
+    gemini-ai:
+      daily-global: ${QUOTA_GEMINI_DAILY_GLOBAL:100}
+      daily-per-user: ${QUOTA_GEMINI_DAILY_USER:10}
