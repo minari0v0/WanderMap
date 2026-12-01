@@ -8,6 +8,7 @@ import {
   ItineraryTimeline,
   type EnrichedPlace,
 } from "@/components/trip-detail/itinerary-timeline"
+import { AddPlaceModal } from "@/components/trip-detail/add-place-modal"
 import {
   tripService,
   type TripResponse,
@@ -15,6 +16,7 @@ import {
   type UpdatePlaceDiaryPayload,
   type TripExpenseSummaryResponse,
   type CreateExpensePayload,
+  type PlaceSearchItem,
 } from "@/lib/trip-service"
 import { authService, type UserResponse } from "@/lib/auth-service"
 import { showToast } from "@/components/ui/system-alert"
@@ -99,6 +101,8 @@ function mapItineraryToEnrichedPlaces(
     rating: p.rating ?? null,
     review: p.review || "",
     photos: p.photos || [],
+    latitude: p.latitude ?? null,
+    longitude: p.longitude ?? null,
     x: 24 + ((idx * 19 + activeDay * 7) % 54),
     y: 24 + ((idx * 23 + activeDay * 11) % 52),
   }))
@@ -117,10 +121,12 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
   const [activeDay, setActiveDay] = useState(1)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [isDetailViewOpen, setIsDetailViewOpen] = useState(false)
-  const [detailTab, setDetailTab] = useState<"info" | "diary">("diary")
+  const [detailTab, setDetailTab] = useState<"info" | "diary">("info")
   const [expenseSummary, setExpenseSummary] = useState<TripExpenseSummaryResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [isAddPlaceModalOpen, setIsAddPlaceModalOpen] = useState(false)
+  const [modalInitialPlace, setModalInitialPlace] = useState<PlaceSearchItem | null>(null)
   const voteSeqRef = useRef<Record<string, number>>({})
 
   useEffect(() => {
@@ -241,7 +247,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
 
   function handleSelectPlaceFromList(id: string) {
     setActiveId(id)
-    setDetailTab("diary")
+    setDetailTab("info")
     setIsDetailViewOpen(true)
   }
 
@@ -396,37 +402,49 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
   }
 
   async function handleAddPlaceSubmit(data: {
+    dayNumber?: number
     name: string
     category: string
     address: string
     time: string
+    googlePlaceId?: string | null
+    latitude?: number | null
+    longitude?: number | null
   }) {
     if (isGuest || !currentUser) {
       requireLoginToast()
       return
     }
 
+    const targetDayNumber = data.dayNumber ?? activeDay
+
     if (trip && itinerary) {
       try {
         const updated = await tripService.addPlace(trip.id, {
-          dayNumber: activeDay,
+          dayNumber: targetDayNumber,
+          googlePlaceId: data.googlePlaceId || undefined,
           name: data.name,
           category: data.category,
           address: data.address || trip.destination || "",
-          expectedVisitTime: data.time || "14:00",
+          latitude: data.latitude ?? undefined,
+          longitude: data.longitude ?? undefined,
+          expectedVisitTime: data.time || "10:00",
           durationMinutes: 60,
           userId: currentUser.id,
         })
         setItinerary(updated)
-        const updatedDay = updated.days.find((d) => d.dayNumber === activeDay)
+        if (targetDayNumber !== activeDay) {
+          setActiveDay(targetDayNumber)
+        }
+        const updatedDay = updated.days.find((d) => d.dayNumber === targetDayNumber)
         const matchingNew = updatedDay?.places.find(
-          (p) => p.name === data.name && p.expectedVisitTime === (data.time || "14:00")
+          (p) => p.name === data.name && p.expectedVisitTime === (data.time || "10:00")
         )
         const target = matchingNew || updatedDay?.places[updatedDay.places.length - 1]
         if (target) {
           setActiveId(String(target.id))
         }
-        showToast(`'${data.name}' 장소가 시간순으로 추가되었습니다.`, "success")
+        showToast(`Day ${targetDayNumber}에 '${data.name}' 장소가 추가되었습니다.`, "success")
         return
       } catch (err: any) {
         showToast(err.response?.data?.message || "장소 추가에 실패했습니다.", "error")
@@ -664,6 +682,12 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
               activeId={selectedPlace?.id || activeId}
               onSelect={handleSelectPlaceFromMap}
               destination={trip.destination}
+              activeDay={activeDay}
+              readOnly={isGuest}
+              onOpenAddModalWithPlace={(searched: PlaceSearchItem) => {
+                setModalInitialPlace(searched)
+                setIsAddPlaceModalOpen(true)
+              }}
             />
           </div>
 
@@ -681,6 +705,10 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
               onSelectPlace={handleSelectPlaceFromList}
               onCloseDetailView={() => setIsDetailViewOpen(false)}
               onVote={handleVote}
+              onOpenAddPlaceModal={() => {
+                setModalInitialPlace(null)
+                setIsAddPlaceModalOpen(true)
+              }}
               onAddPlaceSubmit={handleAddPlaceSubmit}
               onUpdatePlaceDiary={handleUpdatePlaceDiary}
               onDeletePlace={handleDeletePlace}
@@ -695,6 +723,20 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
           </div>
         </main>
       </div>
+
+      <AddPlaceModal
+        open={isAddPlaceModalOpen}
+        onClose={() => {
+          setIsAddPlaceModalOpen(false)
+          setModalInitialPlace(null)
+        }}
+        defaultDay={activeDay}
+        totalDays={totalDaysCount}
+        destination={trip.destination}
+        itinerary={itinerary}
+        initialPlace={modalInitialPlace}
+        onSubmit={handleAddPlaceSubmit}
+      />
     </div>
   )
 }

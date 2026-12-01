@@ -47,6 +47,7 @@ export interface ItineraryTimelineProps {
   onSelectPlace: (id: string) => void
   onCloseDetailView: () => void
   onVote: (id: string, dir: "up" | "down") => void
+  onOpenAddPlaceModal?: () => void
   onAddPlaceSubmit?: (data: {
     name: string
     category: string
@@ -91,6 +92,7 @@ export function ItineraryTimeline({
   onSelectPlace,
   onCloseDetailView,
   onVote,
+  onOpenAddPlaceModal,
   onAddPlaceSubmit,
   onUpdatePlaceDiary,
   onDeletePlace,
@@ -392,10 +394,10 @@ export function ItineraryTimeline({
             )}
           </div>
 
-          {/* 3. 하단: 장소 직접 추가 폼 / 버튼 (비로그인 시 클릭하면 상단 중앙 토스트 안내) */}
-          {onAddPlaceSubmit && (
+          {/* 3. 하단: 장소 추가 버튼 (모달 오픈 우선, 폴백으로 인라인 폼 유지) */}
+          {(onOpenAddPlaceModal || onAddPlaceSubmit) && (
             <div className="p-3.5 border-t border-[#E2E2DA] bg-white shrink-0">
-              {isAddingPlace && !readOnly ? (
+              {!onOpenAddPlaceModal && isAddingPlace && !readOnly ? (
                 <form onSubmit={handleCreateNewPlace} className="space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-extrabold text-[#18181B]">
@@ -460,6 +462,10 @@ export function ItineraryTimeline({
                   onClick={() => {
                     if (readOnly) {
                       showToast("로그인이 필요한 기능입니다.", "warning")
+                      return
+                    }
+                    if (onOpenAddPlaceModal) {
+                      onOpenAddPlaceModal()
                       return
                     }
                     setIsAddingPlace(true)

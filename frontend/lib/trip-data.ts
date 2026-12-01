@@ -11,6 +11,9 @@ export type Place = {
   transit?: string
   votesUp: number
   votesDown: number
+  googlePlaceId?: string | null
+  latitude?: number | null
+  longitude?: number | null
   // position on the stylized map, in %
   x: number
   y: number

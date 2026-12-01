@@ -196,6 +196,28 @@ export interface PlaceVoteResponse {
   status: "VOTING" | "CONFIRMED" | string
 }
 
+export interface PlaceSearchItem {
+  googlePlaceId: string | null
+  name: string
+  category: string
+  address: string
+  latitude: number | null
+  longitude: number | null
+  primaryType: string | null
+}
+
+export interface PlaceSearchApiResponse {
+  results: PlaceSearchItem[]
+  cached: boolean
+  configured: boolean
+}
+
+export interface MapLoadAuthorizeResponse {
+  allowed: boolean
+  globalRemaining: number
+  userRemaining: number
+}
+
 export const tripService = {
   createTrip: async (data: TripCreateRequest): Promise<TripResponse> => {
     const response = await apiClient.post<TripResponse>("/api/trips", data)
@@ -409,5 +431,26 @@ export const tripService = {
       },
       body: JSON.stringify({ sessionId }),
     }).catch(() => {})
+  },
+
+  // =========================================================================
+  // 장소 검색 (Google Places API + Redis 캐시·일일 쿼터 보호)
+  // =========================================================================
+  searchPlaces: async (
+    query: string,
+    destination?: string
+  ): Promise<PlaceSearchApiResponse> => {
+    const response = await apiClient.get<PlaceSearchApiResponse>("/api/places/search", {
+      params: {
+        query,
+        ...(destination ? { destination } : {}),
+      },
+    })
+    return response.data
+  },
+
+  authorizeMapLoad: async (): Promise<MapLoadAuthorizeResponse> => {
+    const response = await apiClient.post<MapLoadAuthorizeResponse>("/api/places/map-load-authorize")
+    return response.data
   },
 }
