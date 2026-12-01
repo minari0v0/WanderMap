@@ -21,10 +21,12 @@ public class OAuthStateStore {
     private static final String STATE_PREFIX = "auth:oauth:state:";
     private static final String PENDING_PREFIX = "auth:oauth:pending:";
     private static final String EXCHANGE_PREFIX = "auth:oauth:exchange:";
+    private static final String LINK_TICKET_PREFIX = "auth:oauth:link-ticket:";
 
     private static final Duration STATE_TTL = Duration.ofMinutes(5);
     private static final Duration PENDING_TTL = Duration.ofMinutes(10);
     private static final Duration EXCHANGE_TTL = Duration.ofMinutes(2);
+    private static final Duration LINK_TICKET_TTL = Duration.ofMinutes(1);
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final Base64.Encoder B64_ENCODER = Base64.getUrlEncoder().withoutPadding();
@@ -35,12 +37,15 @@ public class OAuthStateStore {
 
     private record FallbackEntry(String value, Instant expiresAt) {}
 
-    public record OAuthStatePayload(String provider, String mode, Long linkUserId, String redirectPath) {}
+    public record OAuthStatePayload(String provider, String mode, Long linkUserId, String redirectPath, String nonce) {}
+
+    public record LinkTicketPayload(String provider, Long userId) {}
 
     public record PendingSocialSignupPayload(
             String provider,
             String oauthId,
             String email,
+            boolean emailVerified,
             String suggestedNickname,
             String profileImage,
             String redirectPath
@@ -57,13 +62,18 @@ public class OAuthStateStore {
         this.redisTemplate = redisTemplate;
     }
 
+    public String generateNonce() {
+        return randomToken(24);
+    }
+
     public String createState(OAuthStatePayload payload) {
         String state = randomToken(24);
         String encoded = String.join("|",
                 enc(payload.provider()),
                 enc(payload.mode()),
                 payload.linkUserId() != null ? String.valueOf(payload.linkUserId()) : "",
-                enc(payload.redirectPath())
+                enc(payload.redirectPath()),
+                enc(payload.nonce())
         );
         save(STATE_PREFIX + state, encoded, STATE_TTL);
         return state;
@@ -73,9 +83,29 @@ public class OAuthStateStore {
         if (state == null || state.isBlank()) return Optional.empty();
         return consume(STATE_PREFIX + state.trim()).flatMap(raw -> {
             String[] parts = raw.split("\\|", -1);
-            if (parts.length < 4) return Optional.empty();
+            if (parts.length < 5) return Optional.empty();
             Long linkUserId = parts[2].isEmpty() ? null : Long.parseLong(parts[2]);
-            return Optional.of(new OAuthStatePayload(dec(parts[0]), dec(parts[1]), linkUserId, dec(parts[3])));
+            return Optional.of(new OAuthStatePayload(dec(parts[0]), dec(parts[1]), linkUserId, dec(parts[3]), dec(parts[4])));
+        });
+    }
+
+    public String createLinkTicket(LinkTicketPayload payload) {
+        String ticket = randomToken(24);
+        String encoded = enc(payload.provider()) + "|" + payload.userId();
+        save(LINK_TICKET_PREFIX + ticket, encoded, LINK_TICKET_TTL);
+        return ticket;
+    }
+
+    public Optional<LinkTicketPayload> consumeLinkTicket(String ticket) {
+        if (ticket == null || ticket.isBlank()) return Optional.empty();
+        return consume(LINK_TICKET_PREFIX + ticket.trim()).flatMap(raw -> {
+            String[] parts = raw.split("\\|", -1);
+            if (parts.length < 2 || parts[1].isEmpty()) return Optional.empty();
+            try {
+                return Optional.of(new LinkTicketPayload(dec(parts[0]), Long.parseLong(parts[1])));
+            } catch (NumberFormatException e) {
+                return Optional.empty();
+            }
         });
     }
 
@@ -85,6 +115,7 @@ public class OAuthStateStore {
                 enc(payload.provider()),
                 enc(payload.oauthId()),
                 enc(payload.email()),
+                payload.emailVerified() ? "1" : "0",
                 enc(payload.suggestedNickname()),
                 enc(payload.profileImage()),
                 enc(payload.redirectPath())
@@ -125,14 +156,15 @@ public class OAuthStateStore {
 
     private static Optional<PendingSocialSignupPayload> decodePending(String raw) {
         String[] parts = raw.split("\\|", -1);
-        if (parts.length < 6) return Optional.empty();
+        if (parts.length < 7) return Optional.empty();
         return Optional.of(new PendingSocialSignupPayload(
                 dec(parts[0]),
                 dec(parts[1]),
                 emptyToNull(dec(parts[2])),
-                dec(parts[3]),
-                emptyToNull(dec(parts[4])),
-                dec(parts[5])
+                "1".equals(parts[3]),
+                dec(parts[4]),
+                emptyToNull(dec(parts[5])),
+                dec(parts[6])
         ));
     }
 

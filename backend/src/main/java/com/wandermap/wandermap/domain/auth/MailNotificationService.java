@@ -5,9 +5,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpStatus;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import javax.imageio.ImageIO;
 import java.awt.BasicStroke;
@@ -53,9 +56,11 @@ public class MailNotificationService {
         return mailSender != null && !mailUsername.isBlank();
     }
 
+    @Async("mailTaskExecutor")
     public void sendPasswordResetEmail(String toEmail, String resetUrl) {
-        String subject = "[WanderMap] 비밀번호 재설정 링크 안내";
-        String bodyContent = """
+        try {
+            String subject = "[WanderMap] 비밀번호 재설정 링크 안내";
+            String bodyContent = """
                 <p style="margin: 0 0 8px; font-size: 12px; font-weight: 800; letter-spacing: 0.02em; color: #1A9E7A;">
                   비밀번호 초기화
                 </p>
@@ -96,22 +101,17 @@ public class MailNotificationService {
                 </p>
                 """.formatted(resetUrl, resetUrl);
 
-        String html = wrapBrandTemplate(bodyContent);
+            String html = wrapBrandTemplate(bodyContent);
 
-        if (!isSmtpConfigured()) {
-            log.info("\n==========================================\n[WanderMap 비밀번호 재설정 링크 (로컬 콘솔 폴백)]\nTo: {}\nLink: {}\n==========================================",
-                    toEmail, resetUrl);
-            return;
-        }
+            if (!isSmtpConfigured()) {
+                log.info("[Mail] SMTP 미설정 - 비밀번호 재설정 링크 로컬 콘솔 출력 (to={})", toEmail);
+                return;
+            }
 
-        try {
             sendHtml(toEmail, subject, html);
             log.info("[Mail] Sent password reset email to {}", toEmail);
         } catch (Exception e) {
-            log.warn("[Mail] Failed to send password reset email via SMTP (fallback to console log). to={}, cause={}",
-                    toEmail, e.getMessage());
-            log.info("\n==========================================\n[WanderMap 비밀번호 재설정 링크 (SMTP 실패 폴백)]\nTo: {}\nLink: {}\n==========================================",
-                    toEmail, resetUrl);
+            log.error("[Mail] Failed to send password reset email. to={}, cause={}", toEmail, e.getMessage(), e);
         }
     }
 
@@ -153,9 +153,11 @@ public class MailNotificationService {
             sendHtml(toEmail, subject, html);
             log.info("[Mail] Sent verification OTP email to {}", toEmail);
         } catch (Exception e) {
-            log.warn("[Mail] Failed to send OTP email via SMTP (fallback to console log). to={}, cause={}",
-                    toEmail, e.getMessage());
-            log.info("[Email Verification (SMTP 실패 폴백)] To: {}, Code: {}", toEmail, code);
+            log.error("[Mail] Failed to send OTP email via SMTP. to={}, cause={}", toEmail, e.getMessage(), e);
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "메일 발송에 실패했습니다. 잠시 후 다시 시도해 주세요."
+            );
         }
     }
 

@@ -22,6 +22,7 @@ public class OAuthProviderClient {
             String provider,
             String oauthId,
             String email,
+            boolean emailVerified,
             String nickname,
             String profileImage
     ) {}
@@ -104,10 +105,12 @@ public class OAuthProviderClient {
             throw new IllegalStateException("Google 사용자 정보를 불러오지 못했습니다.");
         }
 
+        boolean emailVerified = asBoolean(profile.get("email_verified"));
         return new OAuthUserProfile(
                 "GOOGLE",
                 String.valueOf(profile.get("sub")),
                 asNullableString(profile.get("email")),
+                emailVerified,
                 asNullableString(profile.get("name")),
                 asNullableString(profile.get("picture"))
         );
@@ -145,18 +148,20 @@ public class OAuthProviderClient {
 
         String oauthId = String.valueOf(body.get("id"));
         String email = null;
+        boolean emailVerified = false;
         String nickname = null;
         String profileImage = null;
 
         if (body.get("kakao_account") instanceof Map<?, ?> account) {
             email = asNullableString(account.get("email"));
+            emailVerified = asBoolean(account.get("is_email_verified")) && asBoolean(account.get("is_email_valid"));
             if (account.get("profile") instanceof Map<?, ?> profileMap) {
                 nickname = asNullableString(profileMap.get("nickname"));
                 profileImage = asNullableString(profileMap.get("profile_image_url"));
             }
         }
 
-        return new OAuthUserProfile("KAKAO", oauthId, email, nickname, profileImage);
+        return new OAuthUserProfile("KAKAO", oauthId, email, emailVerified, nickname, profileImage);
     }
 
     @SuppressWarnings("unchecked")
@@ -196,6 +201,7 @@ public class OAuthProviderClient {
                 "NAVER",
                 String.valueOf(response.get("id")),
                 asNullableString(response.get("email")),
+                false,
                 nickname,
                 asNullableString(response.get("profile_image"))
         );
@@ -206,6 +212,12 @@ public class OAuthProviderClient {
             throw new IllegalStateException(provider + " 액세스 토큰 발급에 실패했습니다.");
         }
         return String.valueOf(tokenRes.get("access_token"));
+    }
+
+    private static boolean asBoolean(Object raw) {
+        if (raw instanceof Boolean b) return b;
+        if (raw instanceof String s) return "true".equalsIgnoreCase(s.trim());
+        return false;
     }
 
     private static String asNullableString(Object raw) {

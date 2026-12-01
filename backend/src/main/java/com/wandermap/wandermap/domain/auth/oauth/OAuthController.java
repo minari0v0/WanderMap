@@ -8,6 +8,7 @@ import com.wandermap.wandermap.global.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -21,7 +22,10 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class OAuthController {
 
+    private static final String OAUTH_NONCE_COOKIE = "oauth_nonce";
+
     private final OAuthService oauthService;
+    private final OAuthProperties oauthProperties;
     private final JwtTokenProvider jwtTokenProvider;
     private final RefreshTokenStore refreshTokenStore;
 
@@ -30,21 +34,38 @@ public class OAuthController {
             @PathVariable String provider,
             @RequestParam(required = false, defaultValue = "/") String redirect
     ) {
-        String targetUrl = oauthService.buildLoginAuthorizeUrl(provider, redirect);
-        return ResponseEntity.status(HttpStatus.FOUND)
-                .header(HttpHeaders.LOCATION, URI.create(targetUrl).toASCIIString())
-                .build();
+        OAuthService.AuthorizeRedirect result = oauthService.buildLoginAuthorizeRedirect(provider, redirect);
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(HttpStatus.FOUND)
+                .header(HttpHeaders.LOCATION, URI.create(result.url()).toASCIIString());
+        if (result.nonce() != null && !result.nonce().isBlank()) {
+            builder.header(HttpHeaders.SET_COOKIE, buildNonceCookie(result.nonce(), Duration.ofMinutes(5)).toString());
+        }
+        return builder.build();
     }
 
     @PostMapping("/{provider}/link-url")
     public ResponseEntity<?> createLinkUrl(@PathVariable String provider) {
         try {
             Long currentUserId = SecurityUtils.getCurrentUserId();
-            String authorizeUrl = oauthService.buildLinkAuthorizeUrl(provider, currentUserId);
+            String authorizeUrl = oauthService.createLinkStartUrl(provider, currentUserId);
             return ResponseEntity.ok(Map.of("authorizeUrl", authorizeUrl));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage(), "message", e.getMessage()));
         }
+    }
+
+    @GetMapping("/{provider}/link-start")
+    public ResponseEntity<Void> startLink(
+            @PathVariable String provider,
+            @RequestParam(required = false) String ticket
+    ) {
+        OAuthService.AuthorizeRedirect result = oauthService.startLinkAuthorize(provider, ticket);
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(HttpStatus.FOUND)
+                .header(HttpHeaders.LOCATION, URI.create(result.url()).toASCIIString());
+        if (result.nonce() != null && !result.nonce().isBlank()) {
+            builder.header(HttpHeaders.SET_COOKIE, buildNonceCookie(result.nonce(), Duration.ofMinutes(5)).toString());
+        }
+        return builder.build();
     }
 
     @GetMapping("/{provider}/callback")
@@ -52,11 +73,24 @@ public class OAuthController {
             @PathVariable String provider,
             @RequestParam(required = false) String code,
             @RequestParam(required = false) String state,
-            @RequestParam(required = false) String error
+            @RequestParam(required = false) String error,
+            @CookieValue(name = OAUTH_NONCE_COOKIE, required = false) String cookieNonce
     ) {
-        String redirectUrl = oauthService.handleCallback(provider, code, state, error);
+        String redirectUrl = oauthService.handleCallback(provider, code, state, error, cookieNonce);
         return ResponseEntity.status(HttpStatus.FOUND)
+                .header(HttpHeaders.SET_COOKIE, buildNonceCookie("", Duration.ZERO).toString())
                 .header(HttpHeaders.LOCATION, URI.create(redirectUrl).toASCIIString())
+                .build();
+    }
+
+    private ResponseCookie buildNonceCookie(String value, Duration maxAge) {
+        boolean secure = oauthProperties.getBackendUrl().toLowerCase().startsWith("https://");
+        return ResponseCookie.from(OAUTH_NONCE_COOKIE, value)
+                .httpOnly(true)
+                .secure(secure)
+                .sameSite("Lax")
+                .path("/api/auth/oauth")
+                .maxAge(maxAge)
                 .build();
     }
 

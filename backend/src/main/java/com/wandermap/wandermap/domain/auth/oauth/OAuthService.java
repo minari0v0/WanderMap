@@ -11,6 +11,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -52,6 +54,8 @@ public class OAuthService {
 
     public record OAuthLoginResult(UserResponse user, String redirect) {}
 
+    public record AuthorizeRedirect(String url, String nonce) {}
+
     public String generateUniqueRandomNickname() {
         java.util.concurrent.ThreadLocalRandom rnd = java.util.concurrent.ThreadLocalRandom.current();
         for (int attempt = 0; attempt < 30; attempt++) {
@@ -67,22 +71,24 @@ public class OAuthService {
         return trimmedBase + rnd.nextInt(100, 9999);
     }
 
-    public String buildLoginAuthorizeUrl(String provider, String redirectPath) {
+    public AuthorizeRedirect buildLoginAuthorizeRedirect(String provider, String redirectPath) {
         String upper = normalizeProvider(provider);
         if (!properties.isConfigured(upper)) {
-            return UriComponentsBuilder.fromUriString(properties.getFrontendUrl() + "/login")
+            String fallbackUrl = UriComponentsBuilder.fromUriString(properties.getFrontendUrl() + "/login")
                     .queryParam("oauthError", "NOT_CONFIGURED")
                     .queryParam("provider", upper)
                     .build()
                     .encode()
                     .toUriString();
+            return new AuthorizeRedirect(fallbackUrl, null);
         }
         String safeRedirect = sanitizeRedirectPath(redirectPath);
-        String state = stateStore.createState(new OAuthStateStore.OAuthStatePayload(upper, "LOGIN", null, safeRedirect));
-        return providerClient.buildAuthorizeUrl(upper, state);
+        String nonce = stateStore.generateNonce();
+        String state = stateStore.createState(new OAuthStateStore.OAuthStatePayload(upper, "LOGIN", null, safeRedirect, nonce));
+        return new AuthorizeRedirect(providerClient.buildAuthorizeUrl(upper, state), nonce);
     }
 
-    public String buildLinkAuthorizeUrl(String provider, Long userId) {
+    public String createLinkStartUrl(String provider, Long userId) {
         if (userId == null) {
             throw new IllegalArgumentException("로그인이 필요한 기능입니다.");
         }
@@ -90,12 +96,42 @@ public class OAuthService {
         if (!properties.isConfigured(upper)) {
             throw new IllegalArgumentException(providerDisplayName(upper) + " OAuth 설정이 아직 등록되지 않았습니다.");
         }
-        String state = stateStore.createState(new OAuthStateStore.OAuthStatePayload(upper, "LINK", userId, "/settings"));
-        return providerClient.buildAuthorizeUrl(upper, state);
+        String ticket = stateStore.createLinkTicket(new OAuthStateStore.LinkTicketPayload(upper, userId));
+        return UriComponentsBuilder.fromUriString(
+                        properties.getBackendUrl() + "/api/auth/oauth/" + upper.toLowerCase() + "/link-start"
+                )
+                .queryParam("ticket", ticket)
+                .build()
+                .encode()
+                .toUriString();
+    }
+
+    public AuthorizeRedirect startLinkAuthorize(String provider, String ticket) {
+        String upper = normalizeProvider(provider);
+        if (!properties.isConfigured(upper)) {
+            return new AuthorizeRedirect(
+                    UriComponentsBuilder.fromUriString(properties.getFrontendUrl() + "/settings")
+                            .queryParam("oauthError", "NOT_CONFIGURED")
+                            .queryParam("provider", upper)
+                            .build()
+                            .encode()
+                            .toUriString(),
+                    null
+            );
+        }
+        Optional<OAuthStateStore.LinkTicketPayload> ticketOpt = stateStore.consumeLinkTicket(ticket);
+        if (ticketOpt.isEmpty() || !upper.equalsIgnoreCase(ticketOpt.get().provider()) || ticketOpt.get().userId() == null) {
+            return new AuthorizeRedirect(buildFrontendRedirect("/settings", "oauthError", "INVALID_STATE"), null);
+        }
+        String nonce = stateStore.generateNonce();
+        String state = stateStore.createState(
+                new OAuthStateStore.OAuthStatePayload(upper, "LINK", ticketOpt.get().userId(), "/settings", nonce)
+        );
+        return new AuthorizeRedirect(providerClient.buildAuthorizeUrl(upper, state), nonce);
     }
 
     @Transactional
-    public String handleCallback(String provider, String code, String state, String error) {
+    public String handleCallback(String provider, String code, String state, String error, String cookieNonce) {
         String upper = normalizeProvider(provider);
         Optional<OAuthStateStore.OAuthStatePayload> stateOpt = stateStore.consumeState(state);
 
@@ -110,6 +146,10 @@ public class OAuthService {
         }
 
         OAuthStateStore.OAuthStatePayload statePayload = stateOpt.get();
+        if (!isValidNonce(statePayload.nonce(), cookieNonce)) {
+            return buildFrontendRedirect(errorBasePath, "oauthError", "INVALID_STATE");
+        }
+
         OAuthProviderClient.OAuthUserProfile profile;
         try {
             profile = providerClient.fetchUserProfile(upper, code, state);
@@ -122,6 +162,16 @@ public class OAuthService {
             return handleLinkCallback(upper, statePayload.linkUserId(), profile);
         }
         return handleLoginCallback(upper, statePayload.redirectPath(), profile);
+    }
+
+    private static boolean isValidNonce(String expectedNonce, String actualNonce) {
+        if (expectedNonce == null || expectedNonce.isBlank() || actualNonce == null || actualNonce.isBlank()) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                expectedNonce.getBytes(StandardCharsets.UTF_8),
+                actualNonce.trim().getBytes(StandardCharsets.UTF_8)
+        );
     }
 
     public PendingSignupView getPendingSignup(String ticket) {
@@ -182,6 +232,10 @@ public class OAuthService {
         // 모든 검증 통과 후 티켓 소비
         stateStore.consumePendingSignup(ticket);
 
+        boolean trustedVerifiedEmail = "GOOGLE".equalsIgnoreCase(pending.provider())
+                && emailFromProvider
+                && pending.emailVerified();
+
         User newUser = User.builder()
                 .email(resolvedEmail)
                 .password(null)
@@ -189,7 +243,7 @@ public class OAuthService {
                 .profileImage(resolvedProfileImage)
                 .provider(pending.provider())
                 .oauthId(pending.oauthId())
-                .emailVerified(emailFromProvider)
+                .emailVerified(trustedVerifiedEmail)
                 .build();
 
         User savedUser = userRepository.save(newUser);
@@ -287,24 +341,7 @@ public class OAuthService {
         if (normalizedEmail != null && !normalizedEmail.isBlank()) {
             User existingByEmail = userRepository.findByEmail(normalizedEmail).orElse(null);
             if (existingByEmail != null) {
-                if (existingByEmail.isEmailVerified()) {
-                    if (socialAccountRepository.findByUserIdAndProvider(existingByEmail.getId(), provider).isEmpty()) {
-                        socialAccountRepository.save(UserSocialAccount.builder()
-                                .user(existingByEmail)
-                                .provider(provider)
-                                .oauthId(profile.oauthId())
-                                .build());
-                    }
-                    String exchangeCode = stateStore.createLoginExchange(
-                            new OAuthStateStore.LoginExchangePayload(existingByEmail.getId(), sanitizeRedirectPath(redirectPath))
-                    );
-                    return UriComponentsBuilder.fromUriString(properties.getFrontendUrl() + "/auth/callback")
-                            .queryParam("code", exchangeCode)
-                            .build()
-                            .encode()
-                            .toUriString();
-                }
-
+                // 보안상 이메일 일치만으로 자동 연결하지 않고 기존 계정 로그인 후 수동 연결로 유도
                 return UriComponentsBuilder.fromUriString(properties.getFrontendUrl() + "/login")
                         .queryParam("oauthError", "EMAIL_EXISTS")
                         .queryParam("email", normalizedEmail)
@@ -318,6 +355,7 @@ public class OAuthService {
                 provider,
                 profile.oauthId(),
                 normalizedEmail,
+                profile.emailVerified(),
                 sanitizeSuggestedNickname(profile.nickname()),
                 profile.profileImage(),
                 sanitizeRedirectPath(redirectPath)

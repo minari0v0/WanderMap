@@ -124,6 +124,33 @@ public class PasswordResetTokenStore {
         return Optional.empty();
     }
 
+    public Optional<Long> consumeAndResolveUserId(String token) {
+        if (token == null || token.isBlank()) {
+            return Optional.empty();
+        }
+        String cleanToken = token.trim();
+        String key = TOKEN_PREFIX + cleanToken;
+
+        if (redisTemplate != null) {
+            try {
+                String raw = redisTemplate.opsForValue().getAndDelete(key);
+                fallbackTokens.remove(cleanToken);
+                if (raw != null && !raw.isBlank()) {
+                    return Optional.of(Long.parseLong(raw.trim()));
+                }
+                return Optional.empty();
+            } catch (Exception e) {
+                log.warn("Redis unavailable during pw-reset atomic consume; checking fallback. cause={}", e.getMessage());
+            }
+        }
+
+        FallbackTokenEntry entry = fallbackTokens.remove(cleanToken);
+        if (entry != null && entry.expiresAt().isAfter(Instant.now())) {
+            return Optional.ofNullable(entry.userId());
+        }
+        return Optional.empty();
+    }
+
     public void consumeToken(String token) {
         if (token == null || token.isBlank()) {
             return;

@@ -197,6 +197,9 @@ public class AuthService {
             throw new IllegalArgumentException("이메일을 입력해 주세요.");
         }
         String normalizedEmail = email.trim().toLowerCase();
+        if (normalizedEmail.endsWith("@social.wandermap.local")) {
+            return;
+        }
         User user = userRepository.findByEmail(normalizedEmail).orElse(null);
         if (user == null) {
             // 계정 존재 여부를 외부에 노출하지 않음 (개인정보 보호)
@@ -239,8 +242,14 @@ public class AuthService {
             throw new IllegalArgumentException("현재 사용 중인 비밀번호와 동일한 비밀번호로는 변경할 수 없습니다.");
         }
 
+        // 모든 검증 완료 후 원자적으로 토큰 1회 소비 (동시 요청 이중 사용 방지)
+        Long consumedUserId = passwordResetTokenStore.consumeAndResolveUserId(token)
+                .orElseThrow(() -> new IllegalArgumentException("유효하지 않거나 만료된 비밀번호 재설정 링크입니다."));
+        if (!consumedUserId.equals(user.getId())) {
+            throw new IllegalArgumentException("유효하지 않거나 만료된 비밀번호 재설정 링크입니다.");
+        }
+
         user.updatePassword(passwordEncoder.encode(newPassword));
-        passwordResetTokenStore.consumeToken(token);
         refreshTokenStore.deleteAllForUser(user.getId());
     }
 
