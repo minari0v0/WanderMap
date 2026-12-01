@@ -8,7 +8,6 @@ import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.*;
 
@@ -26,18 +25,22 @@ public class JwtTokenProvider {
     private final String encodedHeader;
 
     public JwtTokenProvider(
-            @Value("${jwt.secret:wandermap-local-dev-jwt-secret-key-change-in-production-min-32-bytes}") String secret,
+            @Value("${jwt.secret}") String secret,
             @Value("${jwt.access-token-expiration:3600000}") long accessTokenExpirationMs,
             @Value("${jwt.refresh-token-expiration:604800000}") long refreshTokenExpirationMs
     ) {
-        byte[] rawBytes = secret != null ? secret.getBytes(StandardCharsets.UTF_8) : new byte[0];
-        byte[] keyBytes;
-        if (rawBytes.length < 32) {
-            keyBytes = sha256(rawBytes);
-        } else {
-            keyBytes = rawBytes;
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException(
+                    "jwt.secret (JWT_SECRET_KEY)가 설정되지 않았습니다. 'openssl rand -base64 48'로 32바이트 이상 키를 생성해 설정해 주세요."
+            );
         }
-        this.secretKeySpec = new SecretKeySpec(keyBytes, HMAC_ALGORITHM);
+        byte[] rawBytes = secret.getBytes(StandardCharsets.UTF_8);
+        if (rawBytes.length < 32) {
+            throw new IllegalStateException(
+                    "jwt.secret (JWT_SECRET_KEY)는 최소 32바이트 이상이어야 합니다. 'openssl rand -base64 48'로 새 키를 생성해 설정해 주세요."
+            );
+        }
+        this.secretKeySpec = new SecretKeySpec(rawBytes, HMAC_ALGORITHM);
         this.accessTokenExpirationMs = accessTokenExpirationMs;
         this.refreshTokenExpirationMs = refreshTokenExpirationMs;
         this.encodedHeader = BASE64_URL_ENCODER.encodeToString(HEADER_JSON.getBytes(StandardCharsets.UTF_8));
@@ -163,14 +166,6 @@ public class JwtTokenProvider {
             return mac.doFinal(signingInput.getBytes(StandardCharsets.UTF_8));
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("Failed to sign JWT with HmacSHA256", e);
-        }
-    }
-
-    private static byte[] sha256(byte[] input) {
-        try {
-            return MessageDigest.getInstance("SHA-256").digest(input);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 algorithm unavailable", e);
         }
     }
 

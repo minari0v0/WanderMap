@@ -44,11 +44,14 @@ spring:
       mail:
         smtp:
           auth: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
           starttls:
             enable: true
 
 jwt:
-  secret: ${JWT_SECRET_KEY:wandermap-local-dev-jwt-secret-key-change-in-production-min-32-bytes}
+  secret: ${JWT_SECRET_KEY}
   access-token-expiration: ${JWT_ACCESS_EXPIRATION_MS:3600000}
   refresh-token-expiration: ${JWT_REFRESH_EXPIRATION_MS:604800000}
 
