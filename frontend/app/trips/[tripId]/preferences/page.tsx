@@ -89,10 +89,7 @@ export default function PreferencesPage({ params }: PreferencesPageProps) {
       }
 
       try {
-        const isNumericId = /^\d+$/.test(tripId)
-        const tripData = isNumericId
-          ? await tripService.getTrip(Number(tripId))
-          : await tripService.getTripByInviteCode(tripId)
+        const tripData = await tripService.getTrip(tripId)
         setTrip(tripData)
 
         const [myPref, groupPrefs] = await Promise.all([

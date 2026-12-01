@@ -3,9 +3,17 @@ import { apiClient } from "./api-client"
 export interface TripMemberItem {
   id: number
   nickname: string
-  email?: string | null
   profileImage?: string | null
   role: "OWNER" | "MEMBER" | "GUEST"
+}
+
+export interface TripInvitePreviewResponse {
+  title: string
+  destination: string
+  startDate: string
+  endDate: string
+  memberCount: number
+  ownerNickname: string
 }
 
 export interface TripResponse {
@@ -201,13 +209,13 @@ export const tripService = {
     return response.data
   },
 
-  getTrip: async (id: number): Promise<TripResponse> => {
-    const response = await apiClient.get<TripResponse>(`/api/trips/${id}`)
+  getTrip: async (idOrCode: number | string): Promise<TripResponse> => {
+    const response = await apiClient.get<TripResponse>(`/api/trips/${encodeURIComponent(String(idOrCode))}`)
     return response.data
   },
 
-  getTripByInviteCode: async (inviteCode: string): Promise<TripResponse> => {
-    const response = await apiClient.get<TripResponse>(`/api/trips/invite/${inviteCode}`)
+  getTripInvitePreview: async (inviteCode: string): Promise<TripInvitePreviewResponse> => {
+    const response = await apiClient.get<TripInvitePreviewResponse>(`/api/trips/invite/${encodeURIComponent(inviteCode)}`)
     return response.data
   },
 

@@ -17,7 +17,7 @@ public class PresenceController {
 
     @GetMapping
     public ResponseEntity<TripPresenceResponse> getPresence(@PathVariable Long tripId) {
-        return ResponseEntity.ok(presenceService.getPresence(tripId));
+        return ResponseEntity.ok(presenceService.getPresence(tripId, SecurityUtils.getCurrentUserId()));
     }
 
     @PostMapping("/heartbeat")

@@ -21,25 +21,26 @@ export default async function OpengraphImage({
   const { tripId } = await params
   const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"
   const isNumeric = /^\d+$/.test(tripId)
-  const endpoint = isNumeric
-    ? `${apiBase}/api/trips/${tripId}`
-    : `${apiBase}/api/trips/invite/${encodeURIComponent(tripId)}`
 
   let tripTitle = "함께 만드는 여행 일정"
   let destination = "WanderMap"
   let dateLabel = "여행 동선 플래너 & 다이어리"
 
-  try {
-    const res = await fetch(endpoint, { next: { revalidate: 30 } })
-    if (res.ok) {
-      const trip = await res.json()
-      if (trip?.title) tripTitle = trip.title
-      if (trip?.destination) destination = trip.destination
-      if (trip?.startDate && trip?.endDate) {
-        dateLabel = `${trip.startDate} ~ ${trip.endDate}`
+  if (!isNumeric) {
+    try {
+      const res = await fetch(`${apiBase}/api/trips/invite/${encodeURIComponent(tripId)}`, {
+        next: { revalidate: 30 },
+      })
+      if (res.ok) {
+        const trip = await res.json()
+        if (trip?.title) tripTitle = trip.title
+        if (trip?.destination) destination = trip.destination
+        if (trip?.startDate && trip?.endDate) {
+          dateLabel = `${trip.startDate} ~ ${trip.endDate}`
+        }
       }
-    }
-  } catch {}
+    } catch {}
+  }
 
   const displayTitle = truncateTitle(tripTitle, 22)
 

@@ -3,8 +3,10 @@ package com.wandermap.wandermap.domain.itinerary;
 import com.wandermap.wandermap.domain.auth.User;
 import com.wandermap.wandermap.domain.auth.UserRepository;
 import com.wandermap.wandermap.domain.trip.Trip;
+import com.wandermap.wandermap.domain.trip.TripAccessGuard;
 import com.wandermap.wandermap.domain.trip.TripMemberRepository;
-import com.wandermap.wandermap.domain.trip.TripRepository;
+import com.wandermap.wandermap.global.exception.NotFoundException;
+import com.wandermap.wandermap.global.exception.UnauthorizedException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -23,7 +25,7 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class ItineraryService {
 
-    private final TripRepository tripRepository;
+    private final TripAccessGuard tripAccessGuard;
     private final TripMemberRepository tripMemberRepository;
     private final UserRepository userRepository;
     private final PlaceRepository placeRepository;
@@ -59,7 +61,7 @@ public class ItineraryService {
 
     @Transactional
     public TripItineraryResponse getTripItinerary(Long tripId, Long userId) {
-        Trip trip = getTrip(tripId);
+        Trip trip = tripAccessGuard.requireMember(tripId, userId);
         List<ItineraryDay> days = ensureItineraryDays(trip);
         return buildItineraryResponse(trip, days, userId);
     }
@@ -98,13 +100,12 @@ public class ItineraryService {
 
     @Transactional
     public TripItineraryResponse updateDayMemo(Long tripId, int dayNumber, String memo, Long userId) {
-        requireAuthenticatedUser(userId);
-        Trip trip = getTrip(tripId);
+        Trip trip = tripAccessGuard.requireMember(tripId, userId);
         List<ItineraryDay> days = ensureItineraryDays(trip);
         ItineraryDay targetDay = days.stream()
                 .filter(d -> d.getDayNumber() == dayNumber)
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 일자입니다: Day " + dayNumber));
+                .orElseThrow(() -> new NotFoundException("존재하지 않는 일자입니다: Day " + dayNumber));
 
         targetDay.updateMemo(memo != null ? memo : "");
         return buildItineraryResponse(trip, days, userId);
@@ -112,8 +113,8 @@ public class ItineraryService {
 
     @Transactional
     public TripItineraryResponse addPlace(Long tripId, AddPlaceRequest req) {
+        Trip trip = tripAccessGuard.requireMember(tripId, req.getUserId());
         User user = requireAuthenticatedUser(req.getUserId());
-        Trip trip = getTrip(tripId);
         List<ItineraryDay> days = ensureItineraryDays(trip);
         int targetDayNumber = req.getDayNumber() != null && req.getDayNumber() >= 1 ? req.getDayNumber() : 1;
 
@@ -165,8 +166,7 @@ public class ItineraryService {
 
     @Transactional
     public TripItineraryResponse addPlacesBatch(Long tripId, List<AddPlaceRequest> requests, boolean replaceAll, Long userId) {
-        requireAuthenticatedUser(userId);
-        Trip trip = getTrip(tripId);
+        Trip trip = tripAccessGuard.requireMember(tripId, userId);
         List<ItineraryDay> days = ensureItineraryDays(trip);
 
         if (replaceAll && !days.isEmpty()) {
@@ -198,10 +198,8 @@ public class ItineraryService {
 
     @Transactional
     public TripItineraryResponse updatePlaceDiary(Long tripId, Long itineraryPlaceId, UpdatePlaceDiaryRequest req, Long userId) {
-        requireAuthenticatedUser(userId);
-        Trip trip = getTrip(tripId);
-        ItineraryPlace item = itineraryPlaceRepository.findById(itineraryPlaceId)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 일정 장소입니다. ID: " + itineraryPlaceId));
+        Trip trip = tripAccessGuard.requireMember(tripId, userId);
+        ItineraryPlace item = requireTripPlace(tripId, itineraryPlaceId);
 
         if (item.getPlace() != null) {
             item.getPlace().updateInfo(req.getName(), req.getCategory(), req.getAddress());
@@ -230,10 +228,8 @@ public class ItineraryService {
 
     @Transactional
     public TripItineraryResponse deletePlace(Long tripId, Long itineraryPlaceId, Long userId) {
-        requireAuthenticatedUser(userId);
-        Trip trip = getTrip(tripId);
-        ItineraryPlace item = itineraryPlaceRepository.findById(itineraryPlaceId)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 일정 장소입니다. ID: " + itineraryPlaceId));
+        Trip trip = tripAccessGuard.requireMember(tripId, userId);
+        ItineraryPlace item = requireTripPlace(tripId, itineraryPlaceId);
 
         Long dayId = item.getDay().getId();
         placeVoteRepository.deleteByItineraryPlaceId(itineraryPlaceId);
@@ -249,17 +245,24 @@ public class ItineraryService {
 
     @Transactional
     public TripItineraryResponse reorderDayPlaces(Long tripId, int dayNumber, List<Long> orderedPlaceIds, Long userId) {
-        requireAuthenticatedUser(userId);
-        Trip trip = getTrip(tripId);
+        Trip trip = tripAccessGuard.requireMember(tripId, userId);
         List<ItineraryDay> days = ensureItineraryDays(trip);
         ItineraryDay targetDay = days.stream()
                 .filter(d -> d.getDayNumber() == dayNumber)
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 일자입니다: Day " + dayNumber));
+                .orElseThrow(() -> new NotFoundException("존재하지 않는 일자입니다: Day " + dayNumber));
 
         List<ItineraryPlace> dayPlaces = itineraryPlaceRepository.findByDayIdOrderByVisitOrderAsc(targetDay.getId());
         Map<Long, ItineraryPlace> byId = dayPlaces.stream()
                 .collect(Collectors.toMap(ItineraryPlace::getId, p -> p));
+
+        if (orderedPlaceIds != null) {
+            for (Long pid : orderedPlaceIds) {
+                if (pid == null || !byId.containsKey(pid)) {
+                    throw new NotFoundException("해당 일자에 속하지 않는 일정 장소입니다. ID: " + pid);
+                }
+            }
+        }
 
         int order = 1;
         if (orderedPlaceIds != null) {
@@ -279,15 +282,13 @@ public class ItineraryService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public PlaceVoteResponse votePlaceFast(Long tripId, Long itineraryPlaceId, Long userId, String voteType) {
-        if (userId == null) {
-            throw new IllegalArgumentException("로그인이 필요한 기능입니다.");
+        tripAccessGuard.requireMember(tripId, userId);
+        if (!itineraryPlaceRepository.existsByIdAndDayTripId(itineraryPlaceId, tripId)) {
+            throw new NotFoundException("존재하지 않는 일정 장소입니다.");
         }
         String normalizedVote = "DOWN".equalsIgnoreCase(voteType) ? "DOWN" : "UP";
 
         if (placeVoteStore.getVotesIfInitialized(itineraryPlaceId) == null) {
-            if (!itineraryPlaceRepository.existsById(itineraryPlaceId)) {
-                throw new IllegalArgumentException("존재하지 않는 일정 장소입니다.");
-            }
             List<PlaceVote> existingVotes = placeVoteRepository.findByItineraryPlaceId(itineraryPlaceId);
             Map<Long, String> initialMap = new LinkedHashMap<>();
             for (PlaceVote pv : existingVotes) {
@@ -325,10 +326,9 @@ public class ItineraryService {
 
     @Transactional
     public TripItineraryResponse votePlace(Long tripId, Long itineraryPlaceId, Long userId, String voteType) {
+        Trip trip = tripAccessGuard.requireMember(tripId, userId);
         User user = requireAuthenticatedUser(userId);
-        Trip trip = getTrip(tripId);
-        ItineraryPlace item = itineraryPlaceRepository.findById(itineraryPlaceId)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 일정 장소입니다."));
+        ItineraryPlace item = requireTripPlace(tripId, itineraryPlaceId);
 
         String normalizedVote = "DOWN".equalsIgnoreCase(voteType) ? "DOWN" : "UP";
         Optional<PlaceVote> existingOpt = placeVoteRepository.findByItineraryPlaceIdAndUserId(itineraryPlaceId, userId);
@@ -548,17 +548,21 @@ public class ItineraryService {
         }
     }
 
-    private Trip getTrip(Long tripId) {
-        return tripRepository.findById(tripId)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 여행 방입니다. ID: " + tripId));
+    private ItineraryPlace requireTripPlace(Long tripId, Long itineraryPlaceId) {
+        ItineraryPlace item = itineraryPlaceRepository.findById(itineraryPlaceId)
+                .orElseThrow(() -> new NotFoundException("존재하지 않는 일정 장소입니다. ID: " + itineraryPlaceId));
+        if (item.getDay() == null || item.getDay().getTrip() == null || !tripId.equals(item.getDay().getTrip().getId())) {
+            throw new NotFoundException("해당 여행 방의 일정 장소가 아닙니다. ID: " + itineraryPlaceId);
+        }
+        return item;
     }
 
     private User requireAuthenticatedUser(Long userId) {
         if (userId == null) {
-            throw new IllegalArgumentException("로그인이 필요한 기능입니다.");
+            throw new UnauthorizedException("로그인이 필요한 기능입니다.");
         }
         return userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("로그인이 필요한 기능입니다."));
+                .orElseThrow(() -> new UnauthorizedException("로그인이 필요한 기능입니다."));
     }
 
     private LocalTime parseTime(String timeStr, LocalTime fallback) {

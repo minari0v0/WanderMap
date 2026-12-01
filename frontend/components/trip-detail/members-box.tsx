@@ -122,7 +122,7 @@ export function MembersBox({
     }
     let active = true
     tripService
-      .getTripByInviteCode(validInvite)
+      .getTripInvitePreview(validInvite)
       .then(() => {
         if (active) setSharePathSegment(validInvite)
       })

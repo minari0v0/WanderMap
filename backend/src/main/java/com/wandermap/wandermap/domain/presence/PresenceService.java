@@ -3,9 +3,9 @@ package com.wandermap.wandermap.domain.presence;
 import com.wandermap.wandermap.domain.auth.User;
 import com.wandermap.wandermap.domain.auth.UserRepository;
 import com.wandermap.wandermap.domain.trip.Trip;
+import com.wandermap.wandermap.domain.trip.TripAccessGuard;
 import com.wandermap.wandermap.domain.trip.TripMember;
 import com.wandermap.wandermap.domain.trip.TripMemberRepository;
-import com.wandermap.wandermap.domain.trip.TripRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,19 +19,13 @@ public class PresenceService {
     private static final long PRESENCE_TTL_MS = 45_000L;
 
     private final TripPresenceStore presenceStore;
-    private final TripRepository tripRepository;
+    private final TripAccessGuard tripAccessGuard;
     private final TripMemberRepository tripMemberRepository;
     private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
     public TripPresenceResponse heartbeat(Long tripId, Long currentUserId, String sessionId) {
-        if (tripId == null) {
-            return new TripPresenceResponse(null, 0, 0, List.of());
-        }
-        Trip trip = tripRepository.findById(tripId).orElse(null);
-        if (trip == null) {
-            return new TripPresenceResponse(tripId, 0, 0, List.of());
-        }
+        Trip trip = tripAccessGuard.requireMember(tripId, currentUserId);
 
         long expiresAt = System.currentTimeMillis() + PRESENCE_TTL_MS;
         String cleanSessionId = sanitizeSessionId(sessionId);
@@ -65,22 +59,16 @@ public class PresenceService {
     }
 
     public void leave(Long tripId, Long currentUserId, String sessionId) {
-        if (tripId == null) {
-            return;
-        }
-        if (currentUserId != null) {
-            presenceStore.remove(tripId, "user:" + currentUserId);
-        }
+        tripAccessGuard.requireMember(tripId, currentUserId);
+        presenceStore.remove(tripId, "user:" + currentUserId);
         String cleanSessionId = sanitizeSessionId(sessionId);
         if (!cleanSessionId.isEmpty()) {
             presenceStore.remove(tripId, "guest:" + cleanSessionId);
         }
     }
 
-    public TripPresenceResponse getPresence(Long tripId) {
-        if (tripId == null) {
-            return new TripPresenceResponse(null, 0, 0, List.of());
-        }
+    public TripPresenceResponse getPresence(Long tripId, Long currentUserId) {
+        tripAccessGuard.requireMember(tripId, currentUserId);
         return buildResponse(tripId);
     }
 

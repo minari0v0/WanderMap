@@ -287,18 +287,19 @@ export function WorkspaceSidebar({
     setInviteError(null)
 
     try {
-      // 1. 초대코드로 여행 방 실존 여부 검증
-      const tripInfo = await tripService.getTripByInviteCode(code)
-
-      // 2. 로그인 유저가 있으면 즉시 멤버로 합류 요청
       if (user) {
-        await tripService.joinTrip(code, user.id)
+        const joinedTrip = await tripService.joinTrip(code, user.id)
+        window.dispatchEvent(new Event("wandermap:trips-updated"))
+        setIsInviteModalOpen(false)
+        setInviteInput("")
+        showToast(`'${joinedTrip.title}' 여행 방에 합류했습니다!`, "success")
+        router.push(`/trips/${joinedTrip.inviteCode || joinedTrip.id}`)
+      } else {
+        await tripService.getTripInvitePreview(code)
+        setIsInviteModalOpen(false)
+        setInviteInput("")
+        router.push(`/join/${encodeURIComponent(code)}`)
       }
-
-      setIsInviteModalOpen(false)
-      setInviteInput("")
-      showToast(`'${tripInfo.title}' 여행 방에 합류했습니다!`, "success")
-      router.push(`/trips/${tripInfo.inviteCode || tripInfo.id}`)
     } catch (err: any) {
       const serverMsg = err.response?.data?.error || err.response?.data?.message
       setInviteError(

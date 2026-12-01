@@ -3,7 +3,8 @@ package com.wandermap.wandermap.domain.preference;
 import com.wandermap.wandermap.domain.auth.User;
 import com.wandermap.wandermap.domain.auth.UserRepository;
 import com.wandermap.wandermap.domain.trip.Trip;
-import com.wandermap.wandermap.domain.trip.TripRepository;
+import com.wandermap.wandermap.domain.trip.TripAccessGuard;
+import com.wandermap.wandermap.global.exception.UnauthorizedException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,15 +18,13 @@ import java.util.stream.Collectors;
 public class PreferenceService {
 
     private final PreferenceRepository preferenceRepository;
-    private final TripRepository tripRepository;
+    private final TripAccessGuard tripAccessGuard;
     private final UserRepository userRepository;
 
     @Transactional
     public PreferenceResponse submitPreference(Long tripId, PreferenceSubmitRequest request) {
+        Trip trip = tripAccessGuard.requireMember(tripId, request.getUserId());
         User user = requireAuthenticatedUser(request.getUserId());
-
-        Trip trip = tripRepository.findById(tripId)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 여행 방입니다. ID: " + tripId));
 
         Preference preference = preferenceRepository.findByTripIdAndUserId(tripId, user.getId())
                 .map(existing -> {
@@ -51,13 +50,15 @@ public class PreferenceService {
     }
 
     public PreferenceResponse getMyPreference(Long tripId, Long userId) {
+        tripAccessGuard.requireMember(tripId, userId);
         User user = requireAuthenticatedUser(userId);
         return preferenceRepository.findByTripIdAndUserId(tripId, user.getId())
                 .map(PreferenceResponse::from)
                 .orElse(null);
     }
 
-    public List<PreferenceResponse> getTripPreferences(Long tripId) {
+    public List<PreferenceResponse> getTripPreferences(Long tripId, Long userId) {
+        tripAccessGuard.requireMember(tripId, userId);
         return preferenceRepository.findByTripId(tripId).stream()
                 .map(PreferenceResponse::from)
                 .collect(Collectors.toList());
@@ -65,9 +66,9 @@ public class PreferenceService {
 
     private User requireAuthenticatedUser(Long userId) {
         if (userId == null) {
-            throw new IllegalArgumentException("로그인이 필요한 기능입니다.");
+            throw new UnauthorizedException("로그인이 필요한 기능입니다.");
         }
         return userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("로그인이 필요한 기능입니다."));
+                .orElseThrow(() -> new UnauthorizedException("로그인이 필요한 기능입니다."));
     }
 }

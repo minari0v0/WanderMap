@@ -17,30 +17,21 @@ public class PreferenceController {
     @PostMapping
     public ResponseEntity<PreferenceResponse> submitPreference(
             @PathVariable Long tripId,
-            @RequestBody PreferenceSubmitRequest request,
-            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId) {
-        Long authUserId = SecurityUtils.getCurrentUserId();
-        Long resolvedUserId = authUserId != null ? authUserId : (request.getUserId() != null ? request.getUserId() : headerUserId);
-        request.setUserId(resolvedUserId);
+            @RequestBody PreferenceSubmitRequest request) {
+        request.setUserId(SecurityUtils.getCurrentUserId());
         PreferenceResponse response = preferenceService.submitPreference(tripId, request);
         return ResponseEntity.ok(response);
     }
 
     @GetMapping("/me")
-    public ResponseEntity<PreferenceResponse> getMyPreference(
-            @PathVariable Long tripId,
-            @RequestParam(required = false) Long userId,
-            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId) {
-        Long authUserId = SecurityUtils.getCurrentUserId();
-        Long resolvedUserId = authUserId != null ? authUserId : (userId != null ? userId : headerUserId);
-        PreferenceResponse response = preferenceService.getMyPreference(tripId, resolvedUserId);
+    public ResponseEntity<PreferenceResponse> getMyPreference(@PathVariable Long tripId) {
+        PreferenceResponse response = preferenceService.getMyPreference(tripId, SecurityUtils.getCurrentUserId());
         return ResponseEntity.ok(response);
     }
 
     @GetMapping
-    public ResponseEntity<List<PreferenceResponse>> getTripPreferences(
-            @PathVariable Long tripId) {
-        List<PreferenceResponse> responses = preferenceService.getTripPreferences(tripId);
+    public ResponseEntity<List<PreferenceResponse>> getTripPreferences(@PathVariable Long tripId) {
+        List<PreferenceResponse> responses = preferenceService.getTripPreferences(tripId, SecurityUtils.getCurrentUserId());
         return ResponseEntity.ok(responses);
     }
 }

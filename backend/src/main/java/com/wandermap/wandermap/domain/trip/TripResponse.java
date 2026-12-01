@@ -25,7 +25,6 @@ public class TripResponse {
     public static class MemberDto {
         private final Long id;
         private final String nickname;
-        private final String email;
         private final String profileImage;
         private final String role;
     }
@@ -58,7 +57,6 @@ public class TripResponse {
                         .map(tm -> MemberDto.builder()
                                 .id(tm.getUser().getId())
                                 .nickname(tm.getUser().getNickname())
-                                .email(tm.getUser().getEmail())
                                 .profileImage(tm.getUser().getProfileImage())
                                 .role(tm.getRole() != null ? tm.getRole().name() : "MEMBER")
                                 .build())
@@ -68,7 +66,6 @@ public class TripResponse {
             memberDtos = List.of(MemberDto.builder()
                     .id(trip.getCreatedBy().getId())
                     .nickname(trip.getCreatedBy().getNickname())
-                    .email(trip.getCreatedBy().getEmail())
                     .profileImage(trip.getCreatedBy().getProfileImage())
                     .role("OWNER")
                     .build());

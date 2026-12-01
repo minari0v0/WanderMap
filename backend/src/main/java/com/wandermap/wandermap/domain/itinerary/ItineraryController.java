@@ -27,42 +27,32 @@ public class ItineraryController {
     public ResponseEntity<TripItineraryResponse> updateDayMemo(
             @PathVariable Long tripId,
             @PathVariable int dayNumber,
-            @RequestBody Map<String, Object> body,
-            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId
+            @RequestBody Map<String, Object> body
     ) {
         String memo = body.get("memo") != null ? String.valueOf(body.get("memo")) : "";
-        Long authUserId = SecurityUtils.getCurrentUserId();
-        Long bodyUserId = body.get("userId") != null ? Long.valueOf(String.valueOf(body.get("userId"))) : null;
-        Long resolvedUserId = authUserId != null ? authUserId : (bodyUserId != null ? bodyUserId : headerUserId);
-        return ResponseEntity.ok(itineraryService.updateDayMemo(tripId, dayNumber, memo, resolvedUserId));
+        return ResponseEntity.ok(itineraryService.updateDayMemo(tripId, dayNumber, memo, SecurityUtils.getCurrentUserId()));
     }
 
     @PostMapping("/places")
     public ResponseEntity<TripItineraryResponse> addPlace(
             @PathVariable Long tripId,
-            @RequestBody AddPlaceRequest request,
-            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId
+            @RequestBody AddPlaceRequest request
     ) {
-        Long authUserId = SecurityUtils.getCurrentUserId();
-        Long resolvedUserId = authUserId != null ? authUserId : (request.getUserId() != null ? request.getUserId() : headerUserId);
-        request.setUserId(resolvedUserId);
+        request.setUserId(SecurityUtils.getCurrentUserId());
         return ResponseEntity.ok(itineraryService.addPlace(tripId, request));
     }
 
     @PostMapping("/places/batch")
     public ResponseEntity<TripItineraryResponse> addPlacesBatch(
             @PathVariable Long tripId,
-            @RequestBody BatchAddPlacePayload payload,
-            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId
+            @RequestBody BatchAddPlacePayload payload
     ) {
-        Long authUserId = SecurityUtils.getCurrentUserId();
-        Long resolvedUserId = authUserId != null ? authUserId : (payload.getUserId() != null ? payload.getUserId() : headerUserId);
         return ResponseEntity.ok(
                 itineraryService.addPlacesBatch(
                         tripId,
                         payload.getPlaces(),
                         payload.isReplaceAll(),
-                        resolvedUserId
+                        SecurityUtils.getCurrentUserId()
                 )
         );
     }
@@ -71,38 +61,27 @@ public class ItineraryController {
     public ResponseEntity<TripItineraryResponse> updatePlaceDiary(
             @PathVariable Long tripId,
             @PathVariable Long itineraryPlaceId,
-            @RequestParam(required = false) Long userId,
-            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @RequestBody UpdatePlaceDiaryRequest request
     ) {
-        Long authUserId = SecurityUtils.getCurrentUserId();
-        Long resolvedUserId = authUserId != null ? authUserId : (userId != null ? userId : headerUserId);
-        return ResponseEntity.ok(itineraryService.updatePlaceDiary(tripId, itineraryPlaceId, request, resolvedUserId));
+        return ResponseEntity.ok(itineraryService.updatePlaceDiary(tripId, itineraryPlaceId, request, SecurityUtils.getCurrentUserId()));
     }
 
     @DeleteMapping("/places/{itineraryPlaceId}")
     public ResponseEntity<TripItineraryResponse> deletePlace(
             @PathVariable Long tripId,
-            @PathVariable Long itineraryPlaceId,
-            @RequestParam(required = false) Long userId,
-            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId
+            @PathVariable Long itineraryPlaceId
     ) {
-        Long authUserId = SecurityUtils.getCurrentUserId();
-        Long resolvedUserId = authUserId != null ? authUserId : (userId != null ? userId : headerUserId);
-        return ResponseEntity.ok(itineraryService.deletePlace(tripId, itineraryPlaceId, resolvedUserId));
+        return ResponseEntity.ok(itineraryService.deletePlace(tripId, itineraryPlaceId, SecurityUtils.getCurrentUserId()));
     }
 
     @PutMapping("/days/{dayNumber}/reorder")
     public ResponseEntity<TripItineraryResponse> reorderDayPlaces(
             @PathVariable Long tripId,
             @PathVariable int dayNumber,
-            @RequestBody ReorderPayload payload,
-            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId
+            @RequestBody ReorderPayload payload
     ) {
-        Long authUserId = SecurityUtils.getCurrentUserId();
-        Long resolvedUserId = authUserId != null ? authUserId : (payload.getUserId() != null ? payload.getUserId() : headerUserId);
         return ResponseEntity.ok(
-                itineraryService.reorderDayPlaces(tripId, dayNumber, payload.getPlaceIds(), resolvedUserId)
+                itineraryService.reorderDayPlaces(tripId, dayNumber, payload.getPlaceIds(), SecurityUtils.getCurrentUserId())
         );
     }
 
@@ -110,14 +89,10 @@ public class ItineraryController {
     public ResponseEntity<PlaceVoteResponse> votePlace(
             @PathVariable Long tripId,
             @PathVariable Long itineraryPlaceId,
-            @RequestBody Map<String, Object> body,
-            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId
+            @RequestBody Map<String, Object> body
     ) {
-        Long authUserId = SecurityUtils.getCurrentUserId();
-        Long bodyUserId = body.get("userId") != null ? Long.valueOf(String.valueOf(body.get("userId"))) : null;
-        Long resolvedUserId = authUserId != null ? authUserId : (bodyUserId != null ? bodyUserId : headerUserId);
         String voteType = body.get("voteType") != null ? String.valueOf(body.get("voteType")) : "UP";
-        return ResponseEntity.ok(itineraryService.votePlaceFast(tripId, itineraryPlaceId, resolvedUserId, voteType));
+        return ResponseEntity.ok(itineraryService.votePlaceFast(tripId, itineraryPlaceId, SecurityUtils.getCurrentUserId(), voteType));
     }
 
     @Data

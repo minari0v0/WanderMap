@@ -14,7 +14,7 @@ public class ExpenseController {
 
     @GetMapping
     public ResponseEntity<TripExpenseSummaryResponse> getTripExpenses(@PathVariable Long tripId) {
-        return ResponseEntity.ok(expenseService.getTripExpenses(tripId));
+        return ResponseEntity.ok(expenseService.getTripExpenses(tripId, SecurityUtils.getCurrentUserId()));
     }
 
     @PostMapping

@@ -140,25 +140,20 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
       const session = authService.getSession()
       try {
         const cleanTripId = decodeURIComponent(tripId || "").trim()
-        const isNumeric = /^\d+$/.test(cleanTripId)
         let tripData: TripResponse
 
-        if (isNumeric) {
-          tripData = await tripService.getTrip(Number(cleanTripId))
-        } else {
-          try {
-            tripData = await tripService.getTripByInviteCode(cleanTripId)
-          } catch (inviteErr: any) {
-            const searchParams =
-              typeof window !== "undefined"
-                ? new URLSearchParams(window.location.search)
-                : null
-            const fallbackId = searchParams?.get("id")
-            if (fallbackId && /^\d+$/.test(fallbackId)) {
-              tripData = await tripService.getTrip(Number(fallbackId))
-            } else {
-              throw inviteErr
-            }
+        try {
+          tripData = await tripService.getTrip(cleanTripId)
+        } catch (tripErr: any) {
+          const searchParams =
+            typeof window !== "undefined"
+              ? new URLSearchParams(window.location.search)
+              : null
+          const fallbackId = searchParams?.get("id")
+          if (fallbackId && /^\d+$/.test(fallbackId) && fallbackId !== cleanTripId) {
+            tripData = await tripService.getTrip(Number(fallbackId))
+          } else {
+            throw tripErr
           }
         }
         setTrip(tripData)
@@ -183,7 +178,22 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
           setExpenseSummary(expenseResult.value)
         }
       } catch (err: any) {
-        setError(err.message || "여행 정보를 불러오는 데 실패했습니다.")
+        const status = err?.response?.status
+        if (status === 401 && typeof window !== "undefined") {
+          const currentPath = `${window.location.pathname}${window.location.search}`
+          router.replace(`/login?redirect=${encodeURIComponent(currentPath)}`)
+          return
+        }
+        if (status === 403) {
+          setError("이 여행 방에 접근 권한이 없습니다.")
+          return
+        }
+        setError(
+          err?.response?.data?.message ||
+            err?.response?.data?.error ||
+            err?.message ||
+            "여행 정보를 불러오는 데 실패했습니다."
+        )
       } finally {
         setLoading(false)
       }

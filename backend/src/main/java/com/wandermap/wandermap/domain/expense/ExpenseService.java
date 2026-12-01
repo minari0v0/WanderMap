@@ -3,7 +3,9 @@ package com.wandermap.wandermap.domain.expense;
 import com.wandermap.wandermap.domain.auth.User;
 import com.wandermap.wandermap.domain.auth.UserRepository;
 import com.wandermap.wandermap.domain.trip.Trip;
-import com.wandermap.wandermap.domain.trip.TripRepository;
+import com.wandermap.wandermap.domain.trip.TripAccessGuard;
+import com.wandermap.wandermap.global.exception.NotFoundException;
+import com.wandermap.wandermap.global.exception.UnauthorizedException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,19 +29,19 @@ public class ExpenseService {
     );
 
     private final TripExpenseRepository tripExpenseRepository;
-    private final TripRepository tripRepository;
+    private final TripAccessGuard tripAccessGuard;
     private final UserRepository userRepository;
 
-    public TripExpenseSummaryResponse getTripExpenses(Long tripId) {
-        Trip trip = getTrip(tripId);
+    public TripExpenseSummaryResponse getTripExpenses(Long tripId, Long userId) {
+        Trip trip = tripAccessGuard.requireMember(tripId, userId);
         List<TripExpense> expenses = tripExpenseRepository.findByTripIdOrderByDayNumberAscCreatedAtAsc(tripId);
         return buildSummaryResponse(trip, expenses);
     }
 
     @Transactional
     public TripExpenseSummaryResponse addExpense(Long tripId, CreateExpenseRequest req, Long userId) {
+        Trip trip = tripAccessGuard.requireMember(tripId, userId);
         User creator = requireAuthenticatedUser(userId);
-        Trip trip = getTrip(tripId);
 
         if (req == null) {
             throw new IllegalArgumentException("지출 정보를 입력해 주세요.");
@@ -88,24 +90,23 @@ public class ExpenseService {
                 .build();
 
         tripExpenseRepository.saveAndFlush(expense);
-        return getTripExpenses(tripId);
+        return buildSummaryResponse(trip, tripExpenseRepository.findByTripIdOrderByDayNumberAscCreatedAtAsc(tripId));
     }
 
     @Transactional
     public TripExpenseSummaryResponse deleteExpense(Long tripId, Long expenseId, Long userId) {
-        requireAuthenticatedUser(userId);
-        getTrip(tripId);
+        Trip trip = tripAccessGuard.requireMember(tripId, userId);
 
         TripExpense expense = tripExpenseRepository.findById(expenseId)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 지출 내역입니다. ID: " + expenseId));
+                .orElseThrow(() -> new NotFoundException("존재하지 않는 지출 내역입니다. ID: " + expenseId));
 
         if (expense.getTrip() == null || !tripId.equals(expense.getTrip().getId())) {
-            throw new IllegalArgumentException("해당 여행 방의 지출 내역이 아닙니다.");
+            throw new NotFoundException("해당 여행 방의 지출 내역이 아닙니다.");
         }
 
         tripExpenseRepository.delete(expense);
         tripExpenseRepository.flush();
-        return getTripExpenses(tripId);
+        return buildSummaryResponse(trip, tripExpenseRepository.findByTripIdOrderByDayNumberAscCreatedAtAsc(tripId));
     }
 
     private TripExpenseSummaryResponse buildSummaryResponse(Trip trip, List<TripExpense> expenses) {
@@ -268,17 +269,12 @@ public class ExpenseService {
         return value.length() > maxLength ? value.substring(0, maxLength) : value;
     }
 
-    private Trip getTrip(Long tripId) {
-        return tripRepository.findById(tripId)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 여행 방입니다. ID: " + tripId));
-    }
-
     private User requireAuthenticatedUser(Long userId) {
         if (userId == null) {
-            throw new IllegalArgumentException("로그인이 필요한 기능입니다.");
+            throw new UnauthorizedException("로그인이 필요한 기능입니다.");
         }
         return userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("로그인이 필요한 기능입니다."));
+                .orElseThrow(() -> new UnauthorizedException("로그인이 필요한 기능입니다."));
     }
 
     private static final class MemberAccumulator {

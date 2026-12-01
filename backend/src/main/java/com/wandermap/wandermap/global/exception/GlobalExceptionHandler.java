@@ -23,6 +23,24 @@ public class GlobalExceptionHandler {
                 ));
     }
 
+    @ExceptionHandler(UnauthorizedException.class)
+    public ResponseEntity<Map<String, Object>> handleUnauthorizedException(UnauthorizedException ex) {
+        String msg = ex.getMessage() != null ? ex.getMessage() : "로그인이 필요합니다.";
+        return buildResponse(HttpStatus.UNAUTHORIZED, msg);
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<Map<String, Object>> handleForbiddenException(ForbiddenException ex) {
+        String msg = ex.getMessage() != null ? ex.getMessage() : "접근 권한이 없습니다.";
+        return buildResponse(HttpStatus.FORBIDDEN, msg);
+    }
+
+    @ExceptionHandler(NotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleNotFoundException(NotFoundException ex) {
+        String msg = ex.getMessage() != null ? ex.getMessage() : "리소스를 찾을 수 없습니다.";
+        return buildResponse(HttpStatus.NOT_FOUND, msg);
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, Object>> handleIllegalArgumentException(IllegalArgumentException ex) {
         String msg = ex.getMessage() != null ? ex.getMessage() : "잘못된 요청입니다.";
@@ -32,6 +50,10 @@ public class GlobalExceptionHandler {
                     ? HttpStatus.NOT_FOUND
                     : HttpStatus.BAD_REQUEST;
 
+        return buildResponse(status, msg);
+    }
+
+    private ResponseEntity<Map<String, Object>> buildResponse(HttpStatus status, String msg) {
         return ResponseEntity
                 .status(status)
                 .body(Map.of(
