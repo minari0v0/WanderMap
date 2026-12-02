@@ -164,16 +164,14 @@ export const authService = {
     }
   },
 
-  getMe: async (userId?: number): Promise<UserResponse> => {
-    const response = await apiClient.get<UserResponse>("/api/auth/me", {
-      params: userId ? { userId } : undefined,
-    })
+  getMe: async (_userId?: number): Promise<UserResponse> => {
+    const response = await apiClient.get<UserResponse>("/api/auth/me")
     return response.data
   },
 
-  checkNickname: async (nickname: string, userId?: number): Promise<boolean> => {
+  checkNickname: async (nickname: string, _userId?: number): Promise<boolean> => {
     const response = await apiClient.get<boolean>("/api/auth/check-nickname", {
-      params: { nickname, userId },
+      params: { nickname },
     })
     return response.data
   },
@@ -293,18 +291,18 @@ export const authService = {
   },
 
   requestEmailVerification: async (
-    userId: number,
+    _userId: number,
     email: string
   ): Promise<{ message: string; devCode?: string }> => {
     const response = await apiClient.post<{ message: string; devCode?: string }>(
       "/api/auth/email/verification-request",
-      { userId, email }
+      { email }
     )
     return response.data
   },
 
   verifyEmailCode: async (
-    userId: number,
+    _userId: number,
     email: string,
     code: string
   ): Promise<{ verified: boolean; message: string; user?: UserResponse }> => {
@@ -312,7 +310,7 @@ export const authService = {
       verified: boolean
       message: string
       user?: UserResponse
-    }>("/api/auth/email/verify", { userId, email, code })
+    }>("/api/auth/email/verify", { email, code })
     if (response.data.user && response.data.user.id) {
       authService.setSession(response.data.user)
     } else {
@@ -324,27 +322,22 @@ export const authService = {
     return response.data
   },
 
-  linkSocial: async (userId: number, provider: string, oauthId?: string): Promise<UserResponse> => {
+  linkSocial: async (_userId: number, provider: string, oauthId?: string): Promise<UserResponse> => {
     const response = await apiClient.post<UserResponse>(`/api/auth/social/${provider}`, {
-      userId,
       oauthId,
     })
     authService.setSession(response.data)
     return response.data
   },
 
-  unlinkSocial: async (userId: number, provider: string): Promise<UserResponse> => {
-    const response = await apiClient.delete<UserResponse>(`/api/auth/social/${provider}`, {
-      params: { userId },
-    })
+  unlinkSocial: async (_userId: number, provider: string): Promise<UserResponse> => {
+    const response = await apiClient.delete<UserResponse>(`/api/auth/social/${provider}`)
     authService.setSession(response.data)
     return response.data
   },
 
-  withdraw: async (userId: number): Promise<void> => {
-    await apiClient.delete("/api/auth/withdraw", {
-      params: { userId },
-    })
+  withdraw: async (_userId: number): Promise<void> => {
+    await apiClient.delete("/api/auth/withdraw")
     authService.clearSession()
   },
 

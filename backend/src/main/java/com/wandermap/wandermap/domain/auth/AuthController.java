@@ -1,5 +1,6 @@
 package com.wandermap.wandermap.domain.auth;
 
+import com.wandermap.wandermap.global.exception.UnauthorizedException;
 import com.wandermap.wandermap.global.security.JwtTokenProvider;
 import com.wandermap.wandermap.global.security.RefreshTokenStore;
 import com.wandermap.wandermap.global.security.SecurityUtils;
@@ -77,13 +78,9 @@ public class AuthController {
     }
 
     @GetMapping("/me")
-    public ResponseEntity<?> getMe(
-            @RequestParam(required = false) Long userId,
-            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId
-    ) {
+    public ResponseEntity<?> getMe() {
         try {
-            Long resolvedUserId = resolveUserId(userId != null ? userId : headerUserId);
-            UserResponse response = authService.getMe(resolvedUserId);
+            UserResponse response = authService.getMe(requireCurrentUserId());
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage(), "message", e.getMessage()));
@@ -91,13 +88,9 @@ public class AuthController {
     }
 
     @GetMapping("/check-nickname")
-    public ResponseEntity<?> checkNickname(
-            @RequestParam String nickname,
-            @RequestParam(required = false) Long userId
-    ) {
+    public ResponseEntity<?> checkNickname(@RequestParam String nickname) {
         try {
-            Long resolvedUserId = resolveUserId(userId);
-            boolean isDuplicate = authService.isNicknameDuplicate(nickname, resolvedUserId);
+            boolean isDuplicate = authService.isNicknameDuplicate(nickname, SecurityUtils.getCurrentUserId());
             return ResponseEntity.ok(isDuplicate);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage(), "message", e.getMessage()));
@@ -105,18 +98,14 @@ public class AuthController {
     }
 
     @PutMapping("/profile")
-    public ResponseEntity<?> updateProfile(
-            @RequestBody Map<String, Object> body,
-            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId
-    ) {
+    public ResponseEntity<?> updateProfile(@RequestBody Map<String, Object> body) {
         try {
-            Long bodyUserId = parseLongValue(body.get("userId"));
-            Long resolvedUserId = resolveUserId(bodyUserId != null ? bodyUserId : headerUserId);
-            String nickname = body.get("nickname") != null ? String.valueOf(body.get("nickname")) : null;
-            String profileImage = body.get("profileImage") != null ? String.valueOf(body.get("profileImage")) : null;
-            String bio = body.get("bio") != null ? String.valueOf(body.get("bio")) : null;
+            Long currentUserId = requireCurrentUserId();
+            String nickname = body != null && body.get("nickname") != null ? String.valueOf(body.get("nickname")) : null;
+            String profileImage = body != null && body.get("profileImage") != null ? String.valueOf(body.get("profileImage")) : null;
+            String bio = body != null && body.get("bio") != null ? String.valueOf(body.get("bio")) : null;
 
-            UserResponse response = authService.updateProfile(resolvedUserId, nickname, profileImage, bio);
+            UserResponse response = authService.updateProfile(currentUserId, nickname, profileImage, bio);
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage(), "message", e.getMessage()));
@@ -124,18 +113,14 @@ public class AuthController {
     }
 
     @PostMapping("/password")
-    public ResponseEntity<?> changePassword(
-            @RequestBody Map<String, Object> body,
-            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId
-    ) {
+    public ResponseEntity<?> changePassword(@RequestBody Map<String, Object> body) {
         try {
-            Long bodyUserId = parseLongValue(body.get("userId"));
-            Long resolvedUserId = resolveUserId(bodyUserId != null ? bodyUserId : headerUserId);
-            String currentPassword = body.get("currentPassword") != null ? String.valueOf(body.get("currentPassword")) : null;
-            String newPassword = body.get("newPassword") != null ? String.valueOf(body.get("newPassword")) : null;
-            String newPasswordConfirm = body.get("newPasswordConfirm") != null ? String.valueOf(body.get("newPasswordConfirm")) : null;
+            Long currentUserId = requireCurrentUserId();
+            String currentPassword = body != null && body.get("currentPassword") != null ? String.valueOf(body.get("currentPassword")) : null;
+            String newPassword = body != null && body.get("newPassword") != null ? String.valueOf(body.get("newPassword")) : null;
+            String newPasswordConfirm = body != null && body.get("newPasswordConfirm") != null ? String.valueOf(body.get("newPasswordConfirm")) : null;
 
-            UserResponse updatedUser = authService.changePassword(resolvedUserId, currentPassword, newPassword, newPasswordConfirm);
+            UserResponse updatedUser = authService.changePassword(currentUserId, currentPassword, newPassword, newPasswordConfirm);
             return ResponseEntity.ok(Map.of(
                     "message", "비밀번호가 성공적으로 변경되었습니다.",
                     "user", updatedUser
@@ -180,16 +165,12 @@ public class AuthController {
     }
 
     @PostMapping("/email/verification-request")
-    public ResponseEntity<?> requestEmailVerification(
-            @RequestBody Map<String, Object> body,
-            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId
-    ) {
+    public ResponseEntity<?> requestEmailVerification(@RequestBody(required = false) Map<String, Object> body) {
         try {
-            Long bodyUserId = parseLongValue(body.get("userId"));
-            Long resolvedUserId = resolveUserId(bodyUserId != null ? bodyUserId : headerUserId);
-            String email = body.get("email") != null ? String.valueOf(body.get("email")) : null;
+            Long currentUserId = requireCurrentUserId();
+            String email = body != null && body.get("email") != null ? String.valueOf(body.get("email")) : null;
 
-            String code = authService.sendEmailVerificationCode(resolvedUserId, email);
+            String code = authService.sendEmailVerificationCode(currentUserId, email);
             return ResponseEntity.ok(Map.of(
                     "message", "인증 코드가 발송되었습니다. (유효시간 5분)",
                     "devCode", code
@@ -200,17 +181,13 @@ public class AuthController {
     }
 
     @PostMapping("/email/verify")
-    public ResponseEntity<?> verifyEmail(
-            @RequestBody Map<String, Object> body,
-            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId
-    ) {
+    public ResponseEntity<?> verifyEmail(@RequestBody Map<String, Object> body) {
         try {
-            Long bodyUserId = parseLongValue(body.get("userId"));
-            Long resolvedUserId = resolveUserId(bodyUserId != null ? bodyUserId : headerUserId);
-            String email = body.get("email") != null ? String.valueOf(body.get("email")) : null;
-            String code = body.get("code") != null ? String.valueOf(body.get("code")) : null;
+            Long currentUserId = requireCurrentUserId();
+            String email = body != null && body.get("email") != null ? String.valueOf(body.get("email")) : null;
+            String code = body != null && body.get("code") != null ? String.valueOf(body.get("code")) : null;
 
-            UserResponse updatedUser = authService.verifyEmailCode(resolvedUserId, email, code);
+            UserResponse updatedUser = authService.verifyEmailCode(currentUserId, email, code);
             return ResponseEntity.ok(Map.of(
                     "verified", true,
                     "message", "이메일 인증이 완료되었습니다.",
@@ -224,15 +201,13 @@ public class AuthController {
     @PostMapping("/social/{provider}")
     public ResponseEntity<?> linkSocial(
             @PathVariable String provider,
-            @RequestBody Map<String, Object> body,
-            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId
+            @RequestBody(required = false) Map<String, Object> body
     ) {
         try {
-            Long bodyUserId = parseLongValue(body.get("userId"));
-            Long resolvedUserId = resolveUserId(bodyUserId != null ? bodyUserId : headerUserId);
-            String oauthId = body.get("oauthId") != null ? String.valueOf(body.get("oauthId")) : null;
+            Long currentUserId = requireCurrentUserId();
+            String oauthId = body != null && body.get("oauthId") != null ? String.valueOf(body.get("oauthId")) : null;
 
-            UserResponse response = authService.linkSocial(resolvedUserId, provider, oauthId);
+            UserResponse response = authService.linkSocial(currentUserId, provider, oauthId);
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage(), "message", e.getMessage()));
@@ -240,14 +215,9 @@ public class AuthController {
     }
 
     @DeleteMapping("/social/{provider}")
-    public ResponseEntity<?> unlinkSocial(
-            @PathVariable String provider,
-            @RequestParam(required = false) Long userId,
-            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId
-    ) {
+    public ResponseEntity<?> unlinkSocial(@PathVariable String provider) {
         try {
-            Long resolvedUserId = resolveUserId(userId != null ? userId : headerUserId);
-            UserResponse response = authService.unlinkSocial(resolvedUserId, provider);
+            UserResponse response = authService.unlinkSocial(requireCurrentUserId(), provider);
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage(), "message", e.getMessage()));
@@ -255,13 +225,9 @@ public class AuthController {
     }
 
     @DeleteMapping("/withdraw")
-    public ResponseEntity<?> withdraw(
-            @RequestParam(required = false) Long userId,
-            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId
-    ) {
+    public ResponseEntity<?> withdraw() {
         try {
-            Long resolvedUserId = resolveUserId(userId != null ? userId : headerUserId);
-            authService.withdraw(resolvedUserId);
+            authService.withdraw(requireCurrentUserId());
             return ResponseEntity.ok(Map.of("message", "회원 탈퇴가 완료되었습니다."));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage(), "message", e.getMessage()));
@@ -279,23 +245,12 @@ public class AuthController {
                 .build();
     }
 
-    private static Long resolveUserId(Long fallbackUserId) {
+    private static Long requireCurrentUserId() {
         Long authUserId = SecurityUtils.getCurrentUserId();
-        return authUserId != null ? authUserId : fallbackUserId;
-    }
-
-    private static Long parseLongValue(Object raw) {
-        if (raw == null) {
-            return null;
+        if (authUserId == null) {
+            throw new UnauthorizedException("로그인이 필요합니다.");
         }
-        if (raw instanceof Number number) {
-            return number.longValue();
-        }
-        String str = String.valueOf(raw).trim();
-        if (str.isEmpty() || "null".equalsIgnoreCase(str)) {
-            return null;
-        }
-        return Long.valueOf(str);
+        return authUserId;
     }
 
     private static ResponseEntity<Map<String, Object>> unauthorizedRefreshResponse(String message) {

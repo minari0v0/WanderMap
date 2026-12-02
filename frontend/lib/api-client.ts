@@ -67,18 +67,13 @@ async function performTokenRefresh(): Promise<string | null> {
   }
 }
 
-// 요청 인터셉터: JWT Access Token 자동 첨부 (+ 레거시 X-User-Id 폴백 병행)
+// 요청 인터셉터: JWT Access Token 자동 첨부
 apiClient.interceptors.request.use((config) => {
   if (typeof window !== "undefined") {
     config.headers = config.headers || {}
     const accessToken = localStorage.getItem("accessToken")
     if (accessToken) {
       config.headers["Authorization"] = `Bearer ${accessToken}`
-    }
-    const isAuth = localStorage.getItem("isAuthenticated")
-    const userId = localStorage.getItem("userId")
-    if (isAuth === "true" && userId) {
-      config.headers["X-User-Id"] = userId
     }
   }
   return config
