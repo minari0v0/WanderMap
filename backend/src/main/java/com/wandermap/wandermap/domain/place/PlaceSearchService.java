@@ -55,7 +55,13 @@ public class PlaceSearchService {
         // 2. 캐시 미스일 때만 Redis 일일 전역/유저 쿼터 확인 및 차감
         quotaGuard.checkAndConsume(ExternalApiService.GOOGLE_PLACES_SEARCH, userId);
 
-        List<PlaceSearchResult> results = googlePlacesClient.searchText(combinedQuery, 6);
+        List<PlaceSearchResult> results;
+        try {
+            results = googlePlacesClient.searchText(combinedQuery, 6);
+        } catch (RuntimeException e) {
+            quotaGuard.refund(ExternalApiService.GOOGLE_PLACES_SEARCH, userId);
+            throw e;
+        }
         cacheStore.put(cacheKey, results);
         return new PlaceSearchResponse(results, false, true);
     }

@@ -130,6 +130,16 @@ public class ExternalApiQuotaGuard {
         return new QuotaResult(nextGlobal, globalLimit, nextUser, userLimit);
     }
 
+    public void refund(ExternalApiService service, Long userId) {
+        String today = LocalDate.now(KST).toString();
+        String globalKey = "quota:api:" + service.getKey() + ":" + today;
+        decrementSafe(globalKey);
+        if (userId != null) {
+            String userKey = "quota:api:" + service.getKey() + ":user:" + userId + ":" + today;
+            decrementSafe(userKey);
+        }
+    }
+
     public Map<String, Map<String, Long>> getTodayUsageSnapshot() {
         String today = LocalDate.now(KST).toString();
         Map<String, Map<String, Long>> snapshot = new LinkedHashMap<>();

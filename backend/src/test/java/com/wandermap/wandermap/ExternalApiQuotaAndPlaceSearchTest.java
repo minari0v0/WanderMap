@@ -81,4 +81,33 @@ class ExternalApiQuotaAndPlaceSearchTest {
         assertEquals(1, second.results().size());
         verify(googleClient, times(1)).searchText(anyString(), anyInt());
     }
+
+    @Test
+    void googlePlacesExceptionRefundsQuotaAndDoesNotCacheFailure() {
+        GooglePlacesClient googleClient = mock(GooglePlacesClient.class);
+        when(googleClient.isConfigured()).thenReturn(true);
+        when(googleClient.searchText(anyString(), anyInt()))
+                .thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY, "upstream error"))
+                .thenReturn(List.of(new PlaceSearchResult(
+                        "ChIJ999", "도톤보리", "관광 · 명소", "오사카",
+                        new BigDecimal("34.668"), new BigDecimal("135.501"), "tourist_attraction"
+                )));
+
+        PlaceSearchCacheStore cacheStore = new PlaceSearchCacheStore((org.springframework.data.redis.core.StringRedisTemplate) null);
+        ExternalApiQuotaGuard quotaGuard = new ExternalApiQuotaGuard(
+                (org.springframework.data.redis.core.StringRedisTemplate) null,
+                1L, 1L, 10L, 5L, 10L, 5L
+        );
+        PlaceSearchService service = new PlaceSearchService(googleClient, cacheStore, quotaGuard);
+
+        // 1차 호출 실패 → 502 예외 발생 & 쿼터 롤백
+        assertThrows(ResponseStatusException.class, () -> service.search("도톤보리", "오사카", 20L));
+        assertEquals(0L, quotaGuard.getTodayUsageSnapshot().get("google_places_search").get("used"));
+
+        // 2차 재시도: 일일 한도가 1회이지만 1차가 롤백되었으므로 정상 성공
+        PlaceSearchService.PlaceSearchResponse retry = service.search("도톤보리", "오사카", 20L);
+        assertFalse(retry.cached());
+        assertEquals(1, retry.results().size());
+        assertEquals(1L, quotaGuard.getTodayUsageSnapshot().get("google_places_search").get("used"));
+    }
 }
