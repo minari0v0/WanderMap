@@ -97,6 +97,7 @@ function mapItineraryToEnrichedPlaces(
     votesUp: p.votesUp ?? 0,
     votesDown: p.votesDown ?? 0,
     myVote: p.myVote ?? null,
+    voters: p.voters || [],
     memo: p.memo || "",
     rating: p.rating ?? null,
     review: p.review || "",
@@ -334,11 +335,24 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
 
               const nextStatus =
                 votesUp >= requiredVotes ? "CONFIRMED" : "VOTING"
+              const prevVoters = (p.voters || []).filter((v) => v.userId !== currentUser.id)
+              const nextVoters = nextMyVote
+                ? [
+                    ...prevVoters,
+                    {
+                      userId: currentUser.id,
+                      nickname: currentUser.nickname,
+                      profileImage: currentUser.profileImage,
+                      voteType: nextMyVote,
+                    },
+                  ]
+                : prevVoters
               return {
                 ...p,
                 votesUp,
                 votesDown,
                 myVote: nextMyVote,
+                voters: nextVoters,
                 status: nextStatus,
               }
             }),
@@ -581,7 +595,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
       <div className="flex-1 flex flex-col h-dvh min-w-0 overflow-hidden">
         {/* 상단 헤더: 좌측(목적지 배지 + 여행 제목 + 기간) / 우측(멤버 아바타 + 공유 드롭다운 + 취향 설문) */}
         <header
-          className={`flex h-20 shrink-0 items-center justify-between border-b border-[#E2E2DA] bg-white pr-5 sm:pr-7 shadow-2xs z-30 ${
+          className={`relative flex h-20 shrink-0 items-center justify-between border-b border-[#E2E2DA] bg-white pr-5 sm:pr-7 shadow-2xs z-40 ${
             isGuest ? "pl-5 sm:pl-7" : "pl-16 lg:pl-7"
           }`}
         >
@@ -683,6 +697,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
               onSelect={handleSelectPlaceFromMap}
               destination={trip.destination}
               activeDay={activeDay}
+              dayDate={currentDayObj?.date}
               readOnly={isGuest}
               onOpenAddModalWithPlace={(searched: PlaceSearchItem) => {
                 setModalInitialPlace(searched)

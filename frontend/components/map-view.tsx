@@ -11,30 +11,58 @@ let sessionMapLoadAuthorized = false
 
 const DEFAULT_CENTER = { lat: 37.5665, lng: 126.978 }
 
-// 핀과 동선이 뚜렷하게 보이도록 공원·지형·도로 채도를 낮춘 클린 맵 스타일
-const CLEAN_MAP_STYLES = [
-  { featureType: "poi.business", stylers: [{ visibility: "off" }] },
-  { featureType: "landscape.natural", elementType: "geometry", stylers: [{ saturation: -45 }, { lightness: 12 }] },
-  { featureType: "poi.park", elementType: "geometry", stylers: [{ saturation: -50 }, { lightness: 18 }] },
-  { featureType: "road.highway", elementType: "geometry", stylers: [{ saturation: -35 }, { lightness: 15 }] },
-  { featureType: "water", elementType: "geometry", stylers: [{ saturation: -20 }, { lightness: 8 }] },
+// 배경 지도를 앱의 따뜻한 오프화이트(#F4F3EE) 무채색 톤으로 눌러 핀과 브랜드 경로선이 돋보이도록 구성
+const WANDER_MAP_STYLES = [
+  { elementType: "geometry", stylers: [{ color: "#F4F3EE" }] },
+  { elementType: "labels.icon", stylers: [{ visibility: "off" }] },
+  { elementType: "labels.text.fill", stylers: [{ color: "#8A8A85" }] },
+  { elementType: "labels.text.stroke", stylers: [{ color: "#F4F3EE" }] },
+  { featureType: "poi", stylers: [{ visibility: "off" }] },
+  { featureType: "poi.park", elementType: "geometry", stylers: [{ visibility: "on" }, { color: "#E6EDE3" }] },
+  { featureType: "transit", stylers: [{ visibility: "off" }] },
+  { featureType: "road", elementType: "geometry", stylers: [{ color: "#FFFFFF" }] },
+  { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#E8E6DF" }] },
+  { featureType: "road", elementType: "labels.text.fill", stylers: [{ color: "#A3A39C" }] },
+  { featureType: "water", elementType: "geometry", stylers: [{ color: "#DCE7E8" }] },
+  { featureType: "administrative", elementType: "geometry.stroke", stylers: [{ color: "#D6D4CC" }] },
 ]
 
-// 지도 배경색(초록·파랑)과 확실히 대비되는 고대비 물방울(Teardrop) 마커 + 드롭 섀도우
+// 무채색 지도 위에서 깔끔한 원형 배지 핀 (WanderMap 메인 에메랄드 + 순백 테두리 + 부드러운 그림자)
 function buildPinMarkerIcon(order: number, isActive: boolean) {
-  const width = isActive ? 46 : 38
-  const height = isActive ? 56 : 46
-  const fill = isActive ? "%23E11D48" : "%2318181B"
-  const ring = isActive ? "%23FFE4E6" : "%23FFFFFF"
-  const fontSize = isActive ? 17 : 14
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${width}' height='${height}' viewBox='0 0 44 54'>
+  const size = isActive ? 46 : 38
+  const fill = isActive ? "%23148466" : "%231A9E7A"
+  const fontSize = isActive ? 16 : 13.5
+  const r = isActive ? 17 : 14.5
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}' viewBox='0 0 44 44'>
     <defs>
-      <filter id='s' x='-30%' y='-20%' width='160%' height='160%'>
-        <feDropShadow dx='0' dy='3' stdDeviation='2.5' flood-color='%23000000' flood-opacity='0.38'/>
+      <filter id='s' x='-30%' y='-30%' width='160%' height='160%'>
+        <feDropShadow dx='0' dy='2' stdDeviation='2.4' flood-color='%23000000' flood-opacity='0.26'/>
       </filter>
     </defs>
-    <path filter='url(%23s)' d='M22 3C12.1 3 4 11.1 4 21c0 12.6 15.6 28.4 16.9 29.7a1.5 1.5 0 0 0 2.2 0C24.4 49.4 40 33.6 40 21 40 11.1 31.9 3 22 3z' fill='${fill}' stroke='${ring}' stroke-width='3'/>
-    <text x='22' y='22' dominant-baseline='central' text-anchor='middle' fill='%23FFFFFF' font-family='sans-serif' font-size='${fontSize}' font-weight='900'>${order}</text>
+    <circle filter='url(%23s)' cx='22' cy='22' r='${r}' fill='${fill}' stroke='%23FFFFFF' stroke-width='3'/>
+    <text x='22' y='22.5' dominant-baseline='central' text-anchor='middle' fill='%23FFFFFF' font-family='sans-serif' font-size='${fontSize}' font-weight='800'>${order}</text>
+  </svg>`
+  return {
+    url: `data:image/svg+xml;charset=UTF-8,${svg.replace(/\s+/g, " ").trim()}`,
+    size,
+  }
+}
+
+// 클러스터 배지: 일반 원형 순번 핀과 확실히 구분되도록 둥근 알약(Pill) + 밀크 말차 크림 톤 + "N곳" 표기
+function buildClusterMarkerIcon(count: number, hasActive: boolean) {
+  const width = 58
+  const height = 34
+  const bg = hasActive ? "%23E6F4EC" : "%23F4F9F6"
+  const border = hasActive ? "%23148466" : "%2368B89A"
+  const text = "%23146C53"
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${width}' height='${height}' viewBox='0 0 58 34'>
+    <defs>
+      <filter id='c' x='-20%' y='-20%' width='140%' height='160%'>
+        <feDropShadow dx='0' dy='2' stdDeviation='2' flood-color='%23000000' flood-opacity='0.2'/>
+      </filter>
+    </defs>
+    <rect filter='url(%23c)' x='3' y='3' width='52' height='28' rx='14' fill='${bg}' stroke='${border}' stroke-width='2.2'/>
+    <text x='29' y='17.5' dominant-baseline='central' text-anchor='middle' fill='${text}' font-family='sans-serif' font-size='12' font-weight='900'>${count}곳</text>
   </svg>`
   return {
     url: `data:image/svg+xml;charset=UTF-8,${svg.replace(/\s+/g, " ").trim()}`,
@@ -43,17 +71,73 @@ function buildPinMarkerIcon(order: number, isActive: boolean) {
   }
 }
 
+function latLngToWorldPixel(lat: number, lng: number, zoom: number): { x: number; y: number } {
+  const scale = 256 * Math.pow(2, zoom)
+  const sinLat = Math.sin((lat * Math.PI) / 180)
+  const clampedSin = Math.max(-0.9999, Math.min(0.9999, sinLat))
+  const x = ((lng + 180) / 360) * scale
+  const y = (0.5 - Math.log((1 + clampedSin) / (1 - clampedSin)) / (4 * Math.PI)) * scale
+  return { x, y }
+}
+
+function pixelDistanceBetween(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number },
+  zoom: number
+): number {
+  const p1 = latLngToWorldPixel(a.lat, a.lng, zoom)
+  const p2 = latLngToWorldPixel(b.lat, b.lng, zoom)
+  return Math.hypot(p1.x - p2.x, p1.y - p2.y)
+}
+
 function buildPreviewPinIcon() {
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='44' height='54' viewBox='0 0 44 54'>
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 44 44'>
     <defs>
-      <filter id='p' x='-30%' y='-20%' width='160%' height='160%'>
-        <feDropShadow dx='0' dy='3' stdDeviation='2.5' flood-color='%23000000' flood-opacity='0.38'/>
+      <filter id='p' x='-30%' y='-30%' width='160%' height='160%'>
+        <feDropShadow dx='0' dy='2' stdDeviation='2.4' flood-color='%23000000' flood-opacity='0.26'/>
       </filter>
     </defs>
-    <path filter='url(%23p)' d='M22 3C12.1 3 4 11.1 4 21c0 12.6 15.6 28.4 16.9 29.7a1.5 1.5 0 0 0 2.2 0C24.4 49.4 40 33.6 40 21 40 11.1 31.9 3 22 3z' fill='%23F59E0B' stroke='%23FFFFFF' stroke-width='3'/>
-    <circle cx='22' cy='21' r='6' fill='%23FFFFFF'/>
+    <circle filter='url(%23p)' cx='22' cy='22' r='15' fill='%23F59E0B' stroke='%23FFFFFF' stroke-width='3'/>
+    <circle cx='22' cy='22' r='5' fill='%23FFFFFF'/>
   </svg>`
   return `data:image/svg+xml;charset=UTF-8,${svg.replace(/\s+/g, " ").trim()}`
+}
+
+function parseTimeToMinutes(raw?: string): number | null {
+  if (!raw) return null
+  const m = raw.trim().match(/^(\d{1,2}):(\d{2})/)
+  if (!m) return null
+  const hh = Number(m[1])
+  const mm = Number(m[2])
+  if (Number.isNaN(hh) || Number.isNaN(mm)) return null
+  return hh * 60 + mm
+}
+
+function getLocalDateKey(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, "0")
+  const d = String(date.getDate()).padStart(2, "0")
+  return `${y}-${m}-${d}`
+}
+
+// 현재 날짜·시각 기준으로 진행 중인 구간 인덱스(i -> i+1) 계산 (해당 없으면 -1)
+function findActiveSegmentIndex(
+  orderedPlaces: Place[],
+  dayDate: string | undefined,
+  now: Date
+): number {
+  if (!dayDate || orderedPlaces.length < 2) return -1
+  if (dayDate.trim() !== getLocalDateKey(now)) return -1
+
+  const nowMinutes = now.getHours() * 60 + now.getMinutes()
+  for (let i = 0; i < orderedPlaces.length - 1; i++) {
+    const startMin = parseTimeToMinutes(orderedPlaces[i].time)
+    const endMin = parseTimeToMinutes(orderedPlaces[i + 1].time)
+    if (startMin !== null && endMin !== null && nowMinutes >= startMin && nowMinutes < endMin) {
+      return i
+    }
+  }
+  return -1
 }
 
 export function MapView({
@@ -62,6 +146,7 @@ export function MapView({
   onSelect,
   destination,
   activeDay = 1,
+  dayDate,
   readOnly = false,
   onOpenAddModalWithPlace,
 }: {
@@ -70,6 +155,7 @@ export function MapView({
   onSelect: (id: string) => void
   destination?: string
   activeDay?: number
+  dayDate?: string
   readOnly?: boolean
   onOpenAddModalWithPlace?: (place: PlaceSearchItem) => void
 }) {
@@ -84,6 +170,14 @@ export function MapView({
     apiKey ? "loading" : "fallback"
   )
   const [fallbackReason, setFallbackReason] = useState<string | null>(null)
+  const [mapZoom, setMapZoom] = useState<number>(14)
+  const [now, setNow] = useState<Date>(() => new Date())
+
+  // 1분마다 현재 시각을 갱신해 진행 중인 일정 구간 점선 강조를 자동 반영
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   // 지도 상단 장소 검색 상태
   const [searchQuery, setSearchQuery] = useState("")
@@ -102,6 +196,16 @@ export function MapView({
           !Number.isNaN(p.longitude)
       ),
     [places]
+  )
+
+  const activeGeoSegmentIndex = useMemo(
+    () => findActiveSegmentIndex(geoPlaces, dayDate, now),
+    [geoPlaces, dayDate, now]
+  )
+
+  const activeFallbackSegmentIndex = useMemo(
+    () => findActiveSegmentIndex(places, dayDate, now),
+    [places, dayDate, now]
   )
 
   // 1. Google Maps SDK 초기화 (Redis 일일 지도 로드 쿼터 확인 후 로드)
@@ -127,7 +231,7 @@ export function MapView({
             ? { lat: geoPlaces[0].latitude as number, lng: geoPlaces[0].longitude as number }
             : DEFAULT_CENTER
 
-        mapInstanceRef.current = new gmaps.Map(mapContainerRef.current, {
+        const mapInstance = new gmaps.Map(mapContainerRef.current, {
           center: initialCenter,
           zoom: 14,
           disableDefaultUI: false,
@@ -135,8 +239,16 @@ export function MapView({
           streetViewControl: false,
           fullscreenControl: false,
           clickableIcons: false,
-          styles: CLEAN_MAP_STYLES,
+          styles: WANDER_MAP_STYLES,
         })
+        mapInstance.addListener("zoom_changed", () => {
+          const z = mapInstance.getZoom()
+          if (typeof z === "number") {
+            setMapZoom(z)
+          }
+        })
+        mapInstanceRef.current = mapInstance
+        setMapZoom(14)
         setMapMode("google")
       } catch (err: any) {
         if (cancelled) return
@@ -158,7 +270,11 @@ export function MapView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiKey, readOnly])
 
-  // 2. 일정 마커 + 고대비 이중 동선 폴리라인 렌더링
+  const lastFitKeyRef = useRef<string>("")
+  // 저사양 PC에서도 부담 없는 1회성(180ms) 클러스터 합침/갈라짐 위치 보간을 위한 이전 표시 좌표 캐시
+  const prevRenderedPosRef = useRef<Map<string, { lat: number; lng: number }>>(new Map())
+
+  // 2. 원형 핀 마커(축소 시 겹침 자동 클러스터링 + 180ms 초경량 보간) + 구간별 점선 동선
   useEffect(() => {
     if (mapMode !== "google" || !mapInstanceRef.current) return
     const gmaps = (window as any).google?.maps
@@ -173,59 +289,336 @@ export function MapView({
     const bounds = new gmaps.LatLngBounds()
     const path: { lat: number; lng: number }[] = []
 
-    geoPlaces.forEach((p, idx) => {
+    geoPlaces.forEach((p) => {
       const pos = { lat: p.latitude as number, lng: p.longitude as number }
-      const isActive = activeId === p.id
-      const displayOrder = p.order || idx + 1
-      const pin = buildPinMarkerIcon(displayOrder, isActive)
       path.push(pos)
       bounds.extend(pos)
-
-      const marker = new gmaps.Marker({
-        map,
-        position: pos,
-        title: `${displayOrder}. ${p.name}`,
-        zIndex: isActive ? 100 : 10 + idx,
-        icon: {
-          url: pin.url,
-          scaledSize: new gmaps.Size(pin.width, pin.height),
-          anchor: new gmaps.Point(pin.width / 2, pin.height - 2),
-        },
-      })
-      marker.addListener("click", () => onSelect(p.id))
-      markersRef.current.push(marker)
     })
 
-    if (path.length >= 2) {
-      // 바깥 흰색 테두리 라인 + 안쪽 고대비 코랄 라인
-      const outerLine = new gmaps.Polyline({
-        map,
-        path,
-        geodesic: true,
-        strokeColor: "#FFFFFF",
-        strokeOpacity: 0.95,
-        strokeWeight: 7,
-        zIndex: 1,
-      })
-      const innerLine = new gmaps.Polyline({
-        map,
-        path,
-        geodesic: true,
-        strokeColor: "#E11D48",
-        strokeOpacity: 0.9,
-        strokeWeight: 3.5,
-        zIndex: 2,
-      })
-      polylinesRef.current.push(outerLine, innerLine)
+    // 2-1. 가장 가까운 쌍부터 계층적으로 병합 (최대 상한선 MAX_CLUSTER_SIZE 적용)
+    type PinCluster = {
+      items: { place: Place; idx: number; pos: { lat: number; lng: number } }[]
+      center: { lat: number; lng: number }
+    }
+    const MAX_CLUSTER_SIZE = 10
+    const PIN_MERGE_PX = 40
+    const PILL_MERGE_PX = 52
+
+    const clusters: PinCluster[] = geoPlaces.map((p, idx) => ({
+      items: [{ place: p, idx, pos: path[idx] }],
+      center: path[idx],
+    }))
+
+    while (clusters.length > 1) {
+      let bestI = -1
+      let bestJ = -1
+      let bestDist = Infinity
+
+      for (let i = 0; i < clusters.length; i++) {
+        for (let j = i + 1; j < clusters.length; j++) {
+          const combinedSize = clusters[i].items.length + clusters[j].items.length
+          if (combinedSize > MAX_CLUSTER_SIZE) continue
+          const threshold =
+            clusters[i].items.length > 1 || clusters[j].items.length > 1
+              ? PILL_MERGE_PX
+              : PIN_MERGE_PX
+          const d = pixelDistanceBetween(clusters[i].center, clusters[j].center, mapZoom)
+          if (d < threshold && d < bestDist) {
+            bestDist = d
+            bestI = i
+            bestJ = j
+          }
+        }
+      }
+
+      if (bestI < 0 || bestJ < 0) break
+
+      const mergedItems = [...clusters[bestI].items, ...clusters[bestJ].items]
+      const n = mergedItems.length
+      clusters[bestI] = {
+        items: mergedItems,
+        center: {
+          lat: mergedItems.reduce((s, it) => s + it.pos.lat, 0) / n,
+          lng: mergedItems.reduce((s, it) => s + it.pos.lng, 0) / n,
+        },
+      }
+      clusters.splice(bestJ, 1)
     }
 
-    if (path.length === 1 && !previewPlace) {
-      map.setCenter(path[0])
-      map.setZoom(15)
-    } else if (path.length >= 2 && !previewPlace) {
-      map.fitBounds(bounds, { top: 96, right: 56, bottom: 56, left: 56 })
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+
+    const prevPositions = prevRenderedPosRef.current
+    const nextPositions = new Map<string, { lat: number; lng: number }>()
+    const transitions: {
+      marker: any
+      from: { lat: number; lng: number }
+      to: { lat: number; lng: number }
+      fromOpacity: number
+      toOpacity: number
+      removeOnEnd?: boolean
+    }[] = []
+    const tempGhostMarkers: any[] = []
+
+    clusters.forEach((cluster) => {
+      if (cluster.items.length === 1) {
+        const { place: p, idx, pos } = cluster.items[0]
+        const isActive = activeId === p.id
+        const displayOrder = p.order || idx + 1
+        const pin = buildPinMarkerIcon(displayOrder, isActive)
+
+        const prevPos = prevPositions.get(p.id)
+        const shouldAnimate =
+          !prefersReducedMotion &&
+          Boolean(prevPos) &&
+          (Math.abs(prevPos!.lat - pos.lat) > 0.00001 || Math.abs(prevPos!.lng - pos.lng) > 0.00001)
+
+        const marker = new gmaps.Marker({
+          map,
+          position: shouldAnimate ? prevPos : pos,
+          opacity: shouldAnimate ? 0.25 : 1,
+          title: `${displayOrder}. ${p.name}`,
+          zIndex: isActive ? 100 : 10 + idx,
+          icon: {
+            url: pin.url,
+            scaledSize: new gmaps.Size(pin.size, pin.size),
+            anchor: new gmaps.Point(pin.size / 2, pin.size / 2),
+          },
+        })
+        marker.addListener("click", () => onSelect(p.id))
+        markersRef.current.push(marker)
+
+        if (shouldAnimate && prevPos) {
+          transitions.push({
+            marker,
+            from: prevPos,
+            to: pos,
+            fromOpacity: 0.25,
+            toOpacity: 1,
+          })
+        }
+        nextPositions.set(p.id, pos)
+      } else {
+        const hasActive = cluster.items.some((it) => it.place.id === activeId)
+        const iconSpec = buildClusterMarkerIcon(cluster.items.length, hasActive)
+        const namesTooltip = cluster.items
+          .map((it) => `${it.place.order || it.idx + 1}. ${it.place.name}`)
+          .join(", ")
+
+        // 이전 프레임에서 개별 위치에 있던 핀들이 클러스터 중심으로 부드럽게 모여들며 페이드아웃
+        let hadSpreadMembers = false
+        if (!prefersReducedMotion) {
+          cluster.items.forEach((it) => {
+            const prevPos = prevPositions.get(it.place.id)
+            if (
+              prevPos &&
+              (Math.abs(prevPos.lat - cluster.center.lat) > 0.00001 ||
+                Math.abs(prevPos.lng - cluster.center.lng) > 0.00001)
+            ) {
+              hadSpreadMembers = true
+              const pin = buildPinMarkerIcon(it.place.order || it.idx + 1, activeId === it.place.id)
+              const ghost = new gmaps.Marker({
+                map,
+                position: prevPos,
+                opacity: 0.9,
+                clickable: false,
+                zIndex: 40,
+                icon: {
+                  url: pin.url,
+                  scaledSize: new gmaps.Size(pin.size, pin.size),
+                  anchor: new gmaps.Point(pin.size / 2, pin.size / 2),
+                },
+              })
+              tempGhostMarkers.push(ghost)
+              transitions.push({
+                marker: ghost,
+                from: prevPos,
+                to: cluster.center,
+                fromOpacity: 0.9,
+                toOpacity: 0,
+                removeOnEnd: true,
+              })
+            }
+          })
+        }
+
+        const clusterMarker = new gmaps.Marker({
+          map,
+          position: cluster.center,
+          opacity: hadSpreadMembers ? 0.15 : 1,
+          title: `${namesTooltip} (클릭하여 확대)`,
+          zIndex: hasActive ? 120 : 50,
+          icon: {
+            url: iconSpec.url,
+            scaledSize: new gmaps.Size(iconSpec.width, iconSpec.height),
+            anchor: new gmaps.Point(iconSpec.width / 2, iconSpec.height / 2),
+          },
+        })
+        clusterMarker.addListener("click", () => {
+          const cBounds = new gmaps.LatLngBounds()
+          cluster.items.forEach((it) => cBounds.extend(it.pos))
+          const ne = cBounds.getNorthEast()
+          const sw = cBounds.getSouthWest()
+          if (ne && sw && Math.abs(ne.lat() - sw.lat()) < 0.0002 && Math.abs(ne.lng() - sw.lng()) < 0.0002) {
+            map.panTo(cluster.center)
+            map.setZoom(Math.min(18, (map.getZoom() || 14) + 2))
+          } else {
+            map.fitBounds(cBounds, { top: 96, right: 72, bottom: 72, left: 72 })
+          }
+        })
+        markersRef.current.push(clusterMarker)
+
+        if (hadSpreadMembers) {
+          transitions.push({
+            marker: clusterMarker,
+            from: cluster.center,
+            to: cluster.center,
+            fromOpacity: 0.15,
+            toOpacity: 1,
+          })
+        }
+        cluster.items.forEach((it) => nextPositions.set(it.place.id, cluster.center))
+      }
+    })
+
+    prevRenderedPosRef.current = nextPositions
+
+    let rafId: number | null = null
+    if (transitions.length > 0) {
+      const durationMs = 220
+      const startTime = performance.now()
+      const step = (nowTs: number) => {
+        const rawT = Math.min(1, (nowTs - startTime) / durationMs)
+        const eased = 1 - Math.pow(1 - rawT, 3) // easeOutCubic
+        for (const tr of transitions) {
+          if (tr.from !== tr.to) {
+            tr.marker.setPosition({
+              lat: tr.from.lat + (tr.to.lat - tr.from.lat) * eased,
+              lng: tr.from.lng + (tr.to.lng - tr.from.lng) * eased,
+            })
+          }
+          tr.marker.setOpacity(tr.fromOpacity + (tr.toOpacity - tr.fromOpacity) * eased)
+        }
+        if (rawT < 1) {
+          rafId = window.requestAnimationFrame(step)
+        } else {
+          for (const tr of transitions) {
+            if (tr.removeOnEnd) {
+              tr.marker.setMap(null)
+            }
+          }
+          rafId = null
+        }
+      }
+      rafId = window.requestAnimationFrame(step)
     }
-  }, [mapMode, geoPlaces, activeId, onSelect, previewPlace])
+
+    // 2-2. 점선 동선: 두 핀 간 화면 거리가 56px 이상으로 충분히 보일 때만 자연스럽게 표시
+    let activeDashLine: any = null
+    const MIN_DASH_VISIBLE_PX = 56
+
+    for (let i = 0; i < path.length - 1; i++) {
+      const distPx = pixelDistanceBetween(path[i], path[i + 1], mapZoom)
+      if (distPx < MIN_DASH_VISIBLE_PX) {
+        continue
+      }
+
+      const segPath = [path[i], path[i + 1]]
+      const isLiveSegment = i === activeGeoSegmentIndex
+
+      if (isLiveSegment) {
+        const glowLine = new gmaps.Polyline({
+          map,
+          path: segPath,
+          geodesic: false,
+          strokeColor: "#1A9E7A",
+          strokeOpacity: 0.2,
+          strokeWeight: 9,
+          zIndex: 2,
+        })
+        const dashLine = new gmaps.Polyline({
+          map,
+          path: segPath,
+          geodesic: false,
+          strokeOpacity: 0,
+          zIndex: 3,
+          icons: [
+            {
+              icon: {
+                path: "M 0,-1.4 0,1.4",
+                strokeColor: "#0F7659",
+                strokeOpacity: 1,
+                strokeWeight: 4,
+                scale: 3.2,
+              },
+              offset: "0px",
+              repeat: "16px",
+            },
+          ],
+        })
+        activeDashLine = dashLine
+        polylinesRef.current.push(glowLine, dashLine)
+      } else {
+        const dashLine = new gmaps.Polyline({
+          map,
+          path: segPath,
+          geodesic: false,
+          strokeOpacity: 0,
+          zIndex: 1,
+          icons: [
+            {
+              icon: {
+                path: "M 0,-1 0,1",
+                strokeColor: "#1A9E7A",
+                strokeOpacity: 0.55,
+                strokeWeight: 2.8,
+                scale: 2.4,
+              },
+              offset: "0px",
+              repeat: "13px",
+            },
+          ],
+        })
+        polylinesRef.current.push(dashLine)
+      }
+    }
+
+    let animTimer: number | null = null
+    if (activeDashLine) {
+      let offsetPx = 0
+      animTimer = window.setInterval(() => {
+        offsetPx = (offsetPx + 1) % 16
+        const icons = activeDashLine.get("icons")
+        if (icons && icons[0]) {
+          icons[0].offset = `${offsetPx}px`
+          activeDashLine.set("icons", icons)
+        }
+      }, 75)
+    }
+
+    // 장소 목록 자체가 바뀔 때만 자동 fitBounds (사용자가 수동 줌/드래그할 때는 유지)
+    const fitKey = geoPlaces.map((p) => `${p.id}:${p.latitude},${p.longitude}`).join("|")
+    if (fitKey !== lastFitKeyRef.current && !previewPlace) {
+      lastFitKeyRef.current = fitKey
+      if (path.length === 1) {
+        map.setCenter(path[0])
+        map.setZoom(15)
+      } else if (path.length >= 2) {
+        map.fitBounds(bounds, { top: 96, right: 56, bottom: 56, left: 56 })
+      }
+    }
+
+    return () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId)
+      }
+      tempGhostMarkers.forEach((g) => g.setMap(null))
+      if (animTimer !== null) {
+        window.clearInterval(animTimer)
+      }
+    }
+  }, [mapMode, geoPlaces, activeId, onSelect, previewPlace, activeGeoSegmentIndex, mapZoom])
 
   // 3. 검색 미리보기 핀 표시
   useEffect(() => {
@@ -251,8 +644,8 @@ export function MapView({
         zIndex: 200,
         icon: {
           url: buildPreviewPinIcon(),
-          scaledSize: new gmaps.Size(44, 54),
-          anchor: new gmaps.Point(22, 52),
+          scaledSize: new gmaps.Size(40, 40),
+          anchor: new gmaps.Point(20, 20),
         },
       })
       mapInstanceRef.current.panTo(pos)
@@ -348,15 +741,24 @@ export function MapView({
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
           >
-            <polyline
-              points={points}
-              fill="none"
-              stroke="#E11D48"
-              strokeWidth={0.9}
-              strokeDasharray="2 1.6"
-              strokeLinecap="round"
-              opacity={0.8}
-            />
+            {places.slice(0, -1).map((p, i) => {
+              const next = places[i + 1]
+              const isLiveSeg = i === activeFallbackSegmentIndex
+              return (
+                <line
+                  key={`${p.id}-${next.id}`}
+                  x1={p.x}
+                  y1={p.y}
+                  x2={next.x}
+                  y2={next.y}
+                  stroke={isLiveSeg ? "#0F7659" : "#1A9E7A"}
+                  strokeWidth={isLiveSeg ? 1.4 : 0.8}
+                  strokeDasharray={isLiveSeg ? "2.4 1.4" : "1.8 1.6"}
+                  strokeLinecap="round"
+                  opacity={isLiveSeg ? 1 : 0.55}
+                />
+              )
+            })}
           </svg>
 
           {places.map((p, idx) => {
@@ -373,14 +775,14 @@ export function MapView({
                 {isActive && (
                   <span
                     aria-hidden
-                    className="absolute left-1/2 top-1/2 -z-10 size-12 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full bg-rose-500/35"
+                    className="absolute left-1/2 top-1/2 -z-10 size-12 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full bg-[#1A9E7A]/35"
                   />
                 )}
                 <span
                   className={`flex items-center justify-center rounded-full border-2 border-white text-sm font-extrabold shadow-md transition-transform ${
                     isActive
-                      ? "size-10 scale-110 bg-[#E11D48] text-white"
-                      : "size-8 bg-[#18181B] text-white group-hover:scale-105"
+                      ? "size-10 scale-110 bg-[#158063] text-white"
+                      : "size-8 bg-[#1A9E7A] text-white group-hover:scale-105"
                   }`}
                 >
                   {p.order || idx + 1}
@@ -388,7 +790,7 @@ export function MapView({
                 <span
                   className={`absolute left-1/2 top-full mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-xl border px-2.5 py-1 text-xs font-bold shadow-xs transition ${
                     isActive
-                      ? "border-[#E11D48] bg-white text-[#18181B]"
+                      ? "border-[#1A9E7A] bg-white text-[#18181B]"
                       : "border-[#E2E2DA] bg-white/95 text-[#52525B]"
                   }`}
                 >
@@ -400,24 +802,17 @@ export function MapView({
         </>
       )}
 
-      {/* 상단 오버레이: 좌측 상태 배지 + 우측 장소 검색 바 */}
-      <div className="pointer-events-none absolute inset-x-4 top-4 z-30 flex flex-wrap items-start justify-between gap-2.5">
-        <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-[#E2E2DA] bg-white/95 px-3.5 py-1.5 text-xs font-bold text-[#27272A] shadow-xs backdrop-blur-xs">
-          <Compass className="size-3.5 text-[#1A9E7A]" />
-          <span>{destination ? `${destination} 동선 지도` : "Google Maps 동선 지도"}</span>
-          {mapMode === "google" ? (
-            <span className="rounded-full bg-[#EDFAF4] px-2 py-0.5 text-[10px] font-extrabold text-[#1A9E7A]">
-              LIVE
-            </span>
-          ) : (
-            <span
-              className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-bold text-zinc-500"
-              title={fallbackReason || "NEXT_PUBLIC_GOOGLE_MAPS_API_KEY 설정 시 실지도가 표시됩니다."}
-            >
-              {fallbackReason ? "한도 초과" : "미리보기"}
-            </span>
-          )}
-        </div>
+      {/* 상단 오버레이: 우측 장소 검색 바 (공유 드롭다운 z-40보다 아래 z-20 유지) */}
+      <div className="pointer-events-none absolute inset-x-4 top-4 z-20 flex items-start justify-end gap-2.5">
+        {mapMode !== "google" && fallbackReason && (
+          <div
+            className="pointer-events-auto mr-auto flex items-center gap-1.5 rounded-full border border-[#E2E2DA] bg-white/95 px-3 py-1.5 text-[11px] font-bold text-zinc-600 shadow-xs backdrop-blur-xs"
+            title={fallbackReason}
+          >
+            <Compass className="size-3.5 text-[#1A9E7A]" />
+            <span>일일 지도 한도 초과</span>
+          </div>
+        )}
 
         {!readOnly && onOpenAddModalWithPlace && (
           <div className="pointer-events-auto relative w-full max-w-xs sm:w-80">
@@ -456,7 +851,7 @@ export function MapView({
               <button
                 type="submit"
                 disabled={isSearching}
-                className="shrink-0 rounded-xl bg-[#1A9E7A] px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-[#158063] disabled:opacity-50 transition cursor-pointer"
+                className="shrink-0 rounded-xl bg-[#E6F3EC] px-2.5 py-1 text-[11px] font-extrabold text-[#166B52] hover:bg-[#D5EBE0] disabled:opacity-50 transition cursor-pointer"
               >
                 {isSearching ? <Loader2 className="size-3.5 animate-spin" /> : "검색"}
               </button>
@@ -474,7 +869,7 @@ export function MapView({
                     }}
                     className="flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-[#F7F7F2] transition cursor-pointer"
                   >
-                    <MapPin className="mt-0.5 size-3.5 shrink-0 text-[#E11D48]" />
+                    <MapPin className="mt-0.5 size-3.5 shrink-0 text-[#1A9E7A]" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <span className="truncate text-xs font-extrabold text-[#18181B]">
