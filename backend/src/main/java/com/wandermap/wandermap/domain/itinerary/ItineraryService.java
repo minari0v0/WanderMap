@@ -477,6 +477,15 @@ public class ItineraryService {
         placeVoteStore.cacheMemberCount(trip.getId(), memberCount);
         int requiredVotes = memberCount <= 1 ? 1 : (int) Math.ceil(memberCount * (2.0 / 3.0));
 
+        Set<Long> allVoterIds = new LinkedHashSet<>();
+        for (Map<Long, String> vm : votesByPlaceId.values()) {
+            allVoterIds.addAll(vm.keySet());
+        }
+        Map<Long, User> voterUsersById = allVoterIds.isEmpty()
+                ? Collections.emptyMap()
+                : userRepository.findAllById(allVoterIds).stream()
+                        .collect(Collectors.toMap(User::getId, u -> u, (a, b) -> a));
+
         Map<Long, List<ItineraryPlace>> placesByDayId = allPlaces.stream()
                 .collect(Collectors.groupingBy(p -> p.getDay().getId()));
 
@@ -496,6 +505,22 @@ public class ItineraryService {
                 int down = (int) voteMap.values().stream().filter(v -> "DOWN".equalsIgnoreCase(v)).count();
                 String myVote = userId == null ? null : voteMap.get(userId);
                 String resolvedStatus = up >= requiredVotes ? "CONFIRMED" : "VOTING";
+                List<TripItineraryResponse.VoterItem> voterItems = voteMap.entrySet().stream()
+                        .sorted((e1, e2) -> {
+                            boolean u1 = "UP".equalsIgnoreCase(e1.getValue());
+                            boolean u2 = "UP".equalsIgnoreCase(e2.getValue());
+                            return Boolean.compare(u2, u1);
+                        })
+                        .map(entry -> {
+                            User u = voterUsersById.get(entry.getKey());
+                            return TripItineraryResponse.VoterItem.builder()
+                                    .userId(entry.getKey())
+                                    .nickname(u != null ? u.getNickname() : "멤버")
+                                    .profileImage(u != null ? u.getProfileImage() : null)
+                                    .voteType("DOWN".equalsIgnoreCase(entry.getValue()) ? "DOWN" : "UP")
+                                    .build();
+                        })
+                        .toList();
 
                 placeItems.add(TripItineraryResponse.PlaceItem.builder()
                         .id(ip.getId())
@@ -518,6 +543,7 @@ public class ItineraryService {
                         .votesUp(up)
                         .votesDown(down)
                         .myVote(myVote)
+                        .voters(voterItems)
                         .build());
             }
 

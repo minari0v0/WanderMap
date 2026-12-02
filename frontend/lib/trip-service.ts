@@ -57,6 +57,13 @@ export interface PreferenceResponse {
   submittedAt: string
 }
 
+export interface PlaceVoterItem {
+  userId: number
+  nickname: string
+  profileImage?: string | null
+  voteType: "UP" | "DOWN"
+}
+
 export interface ItineraryPlaceItem {
   id: number
   placeId: number | null
@@ -78,6 +85,7 @@ export interface ItineraryPlaceItem {
   votesUp: number
   votesDown: number
   myVote: "UP" | "DOWN" | null
+  voters?: PlaceVoterItem[]
 }
 
 export interface ItineraryDayItem {

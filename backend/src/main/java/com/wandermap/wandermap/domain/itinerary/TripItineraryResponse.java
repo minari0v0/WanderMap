@@ -48,6 +48,16 @@ public class TripItineraryResponse {
         private int votesUp;
         private int votesDown;
         private String myVote;
+        private List<VoterItem> voters;
+    }
+
+    @Getter
+    @Builder
+    public static class VoterItem {
+        private Long userId;
+        private String nickname;
+        private String profileImage;
+        private String voteType;
     }
 }
 

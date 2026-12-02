@@ -19,6 +19,7 @@ import type {
   TripMemberItem,
   TripExpenseSummaryResponse,
   CreateExpensePayload,
+  PlaceVoterItem,
 } from "@/lib/trip-service"
 import { PlaceDiaryPanel } from "@/components/trip-detail/place-diary-panel"
 import { DayExpenseBar } from "@/components/trip-detail/day-expense-bar"
@@ -33,6 +34,7 @@ export interface EnrichedPlace extends Place {
   review?: string
   photos?: string[]
   myVote?: "UP" | "DOWN" | null
+  voters?: PlaceVoterItem[]
 }
 
 export interface ItineraryTimelineProps {
@@ -195,11 +197,11 @@ export function ItineraryTimeline({
             {/* 서브 라인: 선택된 일자의 날짜/요일 & 우측 편집 토글 */}
             <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-[#E2E2DA]/60">
               <div className="flex items-center gap-2">
-                <span className="text-[15px] font-extrabold text-[#18181B]">
+                <span className="text-[15px] font-black text-[#18181B]">
                   {formattedDate || `${activeDay}일차`}
                 </span>
-                <span className="text-xs font-semibold text-[#8A8A93]">
-                  · 시간순 정렬
+                <span className="rounded-md bg-[#F4F4F0] px-2 py-0.5 text-[11px] font-bold text-[#71717A]">
+                  {places.length}곳
                 </span>
               </div>
 
@@ -246,7 +248,7 @@ export function ItineraryTimeline({
           {/* 2. 장소 카드 리스트 (지출 화면이 닫혀 있을 때만 표시) */}
           {!isExpenseOpen && (
           <>
-          <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar bg-[#F8F8F6]/60">
+          <div className="flex-1 overflow-y-auto px-4 py-4 custom-scrollbar bg-[#FBFBF9]">
             {places.length === 0 ? (
               <div className="py-16 text-center space-y-2">
                 <p className="text-base font-extrabold text-[#52525B]">
@@ -257,140 +259,143 @@ export function ItineraryTimeline({
                 </p>
               </div>
             ) : (
-              places.map((place, idx) => {
-                const isActive = activeId === place.id
-                const hasDiaryNote =
-                  Boolean(place.memo?.trim()) ||
-                  Boolean(place.review?.trim()) ||
-                  (place.photos && place.photos.length > 0)
+              <div className="relative space-y-3">
+                {places.map((place, idx) => {
+                  const isActive = activeId === place.id
+                  const isLast = idx === places.length - 1
+                  const hasDiaryNote =
+                    Boolean(place.memo?.trim()) ||
+                    Boolean(place.review?.trim()) ||
+                    (place.photos && place.photos.length > 0)
 
-                return (
-                  <div
-                    key={place.id}
-                    onClick={() => {
-                      setOpenTimePlaceId(null)
-                      onSelectPlace(place.id)
-                    }}
-                    className={`group relative cursor-pointer rounded-2xl border p-4 sm:p-5 transition-all ${
-                      isActive
-                        ? "bg-white border-[#1A9E7A] shadow-md ring-2 ring-[#1A9E7A]/15"
-                        : "bg-white border-[#E2E2DA] hover:border-[#1A9E7A]/50 shadow-2xs"
-                    }`}
-                  >
-                    {/* 상단: 순서 번호 + 장소명 + 일정 시간(일정 편집 활성화 시 하위 항목으로 타임피커 활성) */}
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3.5 min-w-0">
+                  return (
+                    <div key={place.id} className="relative flex items-stretch gap-3">
+                      {/* 좌측 타임라인 레일: 시간 + 밀크 말차 순번 배지 + 세로 연결선 */}
+                      <div className="flex w-[52px] shrink-0 flex-col items-center pt-3">
                         <span
-                          className={`flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-extrabold mt-0.5 transition ${
+                          className={`text-[13px] font-black tabular-nums tracking-tight ${
+                            isActive ? "text-[#1E7A5C]" : "text-[#4B5551]"
+                          }`}
+                        >
+                          {place.time || "14:00"}
+                        </span>
+                        <span
+                          className={`mt-1.5 flex size-6 items-center justify-center rounded-full text-[11px] font-black transition ${
                             isActive
-                              ? "bg-[#1A9E7A] text-white"
-                              : "bg-[#18181B] text-white"
+                              ? "bg-[#2E8B6E] text-white shadow-2xs"
+                              : "bg-[#E8F2EC] text-[#2A6F58]"
                           }`}
                         >
                           {idx + 1}
                         </span>
-
-                        <div className="min-w-0">
-                          <h4 className="text-[17px] font-extrabold text-[#18181B] group-hover:text-[#1A9E7A] transition leading-snug truncate">
-                            {place.name}
-                          </h4>
-                          <p className="text-[13px] font-semibold text-[#6B6B72] truncate flex items-center gap-1.5 mt-1">
-                            <MapPin className="size-3.5 text-[#1A9E7A] shrink-0" />
-                            <span>{place.address || "위치 미지정"}</span>
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* 우측: WanderMap 전용 타임피커 (일정 편집의 하위 항목으로 동작: 편집 완료 클릭 시 즉시 취소 및 비활성화) */}
-                      <div
-                        className="flex items-center gap-1.5 shrink-0"
-                        onClick={(e) => {
-                          if (isEditMode) {
-                            e.stopPropagation()
-                          }
-                        }}
-                      >
-                        <TimePicker
-                          value={place.time || "14:00"}
-                          onChange={(nextTime) => handleInlineTimeChange(place.id, nextTime)}
-                          disabled={!isEditMode || readOnly}
-                          open={!readOnly && isEditMode && openTimePlaceId === place.id}
-                          onOpenChange={(nextOpen) =>
-                            setOpenTimePlaceId(nextOpen ? place.id : null)
-                          }
-                          align="right"
-                          direction="down"
-                          title={
-                            isEditMode && !readOnly
-                              ? "클릭하여 방문 시간 변경 (시간순 자동 재정렬)"
-                              : "방문 예정 시간 ('일정 편집'에서 변경 가능)"
-                          }
-                        />
-
-                        {isEditMode && !readOnly && (
-                          <button
-                            type="button"
-                            onClick={() => onDeletePlace?.(place.id)}
-                            className="p-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 transition cursor-pointer"
-                            title="장소 삭제"
-                          >
-                            <Trash2 className="size-4" />
-                          </button>
+                        {!isLast && (
+                          <span
+                            aria-hidden
+                            className="mt-1.5 w-px flex-1 border-l border-dashed border-[#D6E3DC]"
+                          />
                         )}
                       </div>
-                    </div>
 
-                    {/* 하단: 찬반 투표 버튼 & 상세 기록 진입 안내 */}
-                    <div className="mt-4 pt-3 border-t border-[#E2E2DA]/70 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            onVote(place.id, "up")
-                          }}
-                          className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-[13px] font-extrabold transition cursor-pointer ${
-                            place.myVote === "UP"
-                              ? "border-[#1A9E7A] bg-[#1A9E7A] text-white"
-                              : "border-[#E2E2DA] bg-[#F8F8F6] hover:border-[#1A9E7A]/50 text-[#27272A]"
-                          }`}
-                        >
-                          <ThumbsUp className="size-3.5" />
-                          <span>찬성 {place.votesUp}</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            onVote(place.id, "down")
-                          }}
-                          className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-[13px] font-extrabold transition cursor-pointer ${
-                            place.myVote === "DOWN"
-                              ? "border-rose-500 bg-rose-500 text-white"
-                              : "border-[#E2E2DA] bg-[#F8F8F6] hover:border-rose-300 text-[#6B6B72]"
-                          }`}
-                        >
-                          <ThumbsDown className="size-3.5" />
-                          <span>반대 {place.votesDown}</span>
-                        </button>
-                      </div>
-
-                      <span
-                        className={`flex items-center gap-1 text-xs font-extrabold transition ${
-                          hasDiaryNote
-                            ? "text-[#1A9E7A]"
-                            : "text-[#8A8A93] group-hover:text-[#18181B]"
+                      {/* 우측 장소 카드: 부드러운 밀크 말차 파스텔 선택 강조 */}
+                      <div
+                        onClick={() => {
+                          setOpenTimePlaceId(null)
+                          onSelectPlace(place.id)
+                        }}
+                        className={`group flex-1 min-w-0 cursor-pointer rounded-2xl border px-4 py-3.5 transition-all ${
+                          isActive
+                            ? "bg-[#F3F9F5] border-[#9FD3BC] shadow-xs"
+                            : "bg-white border-[#E6E6DF] hover:border-[#BFDCD0] shadow-2xs"
                         }`}
                       >
-                        {hasDiaryNote && <FileText className="size-3.5" />}
-                        <span>{hasDiaryNote ? "메모 보기" : "상세 · 메모"}</span>
-                        <ChevronRight className="size-3.5 group-hover:translate-x-0.5 transition-transform" />
-                      </span>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <h4 className="truncate text-[15px] font-black text-[#18181B] group-hover:text-[#1A9E7A] transition">
+                                {place.name}
+                              </h4>
+                              {hasDiaryNote && (
+                                <FileText className="size-3.5 shrink-0 text-[#1A9E7A]" />
+                              )}
+                            </div>
+                            <p className="mt-0.5 truncate text-xs font-medium text-[#71717A]">
+                              {place.address || "위치 미지정"}
+                            </p>
+                          </div>
+
+                          {/* 편집 모드일 때만 시간 피커 + 삭제 버튼 노출 */}
+                          {isEditMode && !readOnly ? (
+                            <div
+                              className="flex items-center gap-1 shrink-0"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <TimePicker
+                                value={place.time || "14:00"}
+                                onChange={(nextTime) => handleInlineTimeChange(place.id, nextTime)}
+                                disabled={false}
+                                open={openTimePlaceId === place.id}
+                                onOpenChange={(nextOpen) =>
+                                  setOpenTimePlaceId(nextOpen ? place.id : null)
+                                }
+                                align="right"
+                                direction="down"
+                                size="sm"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => onDeletePlace?.(place.id)}
+                                className="p-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 transition cursor-pointer"
+                                title="장소 삭제"
+                              >
+                                <Trash2 className="size-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <ChevronRight className="mt-1 size-4 shrink-0 text-[#A1A1AA] group-hover:translate-x-0.5 group-hover:text-[#18181B] transition" />
+                          )}
+                        </div>
+
+                        {/* 하단 미니멀 투표 아이콘 바 (문구 제거, 아이콘 + 숫자만) */}
+                        <div className="mt-2.5 flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            aria-label="찬성"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              onVote(place.id, "up")
+                            }}
+                            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition cursor-pointer ${
+                              place.myVote === "UP"
+                                ? "bg-[#EDFAF4] text-[#148466] ring-1 ring-[#1A9E7A]/40"
+                                : "bg-[#F4F4F0] text-[#52525B] hover:bg-[#EAEAE2]"
+                            }`}
+                          >
+                            <ThumbsUp className="size-3" />
+                            <span className="tabular-nums">{place.votesUp}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            aria-label="반대"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              onVote(place.id, "down")
+                            }}
+                            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition cursor-pointer ${
+                              place.myVote === "DOWN"
+                                ? "bg-rose-50 text-rose-600 ring-1 ring-rose-300"
+                                : "bg-[#F4F4F0] text-[#71717A] hover:bg-[#EAEAE2]"
+                            }`}
+                          >
+                            <ThumbsDown className="size-3" />
+                            <span className="tabular-nums">{place.votesDown}</span>
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                )
-              })
+                  )
+                })}
+              </div>
             )}
           </div>
 

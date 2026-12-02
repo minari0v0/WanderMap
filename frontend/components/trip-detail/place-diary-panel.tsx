@@ -31,6 +31,7 @@ import type { EnrichedPlace } from "@/components/trip-detail/itinerary-timeline"
 import type { UpdatePlaceDiaryPayload } from "@/lib/trip-service"
 import { uploadImageToCloudinary } from "@/lib/cloudinary"
 import { TimePicker } from "@/components/ui/time-picker"
+import { UserAvatar } from "@/components/ui/user-avatar"
 import { showToast } from "@/components/ui/system-alert"
 
 export interface PlaceDiaryPanelProps {
@@ -1273,10 +1274,27 @@ export function PlaceDiaryPanel({
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<string | null>(null)
+  const [isVoterPopoverOpen, setIsVoterPopoverOpen] = useState(false)
 
   const lineInputRefs = useRef<(HTMLInputElement | null)[]>([])
   const toggleBodyRefs = useRef<(HTMLTextAreaElement | null)[]>([])
   const photoInputRef = useRef<HTMLInputElement | null>(null)
+  const voterPopoverRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    setIsVoterPopoverOpen(false)
+  }, [place?.id])
+
+  useEffect(() => {
+    if (!isVoterPopoverOpen) return
+    function handleOutsideClick(e: MouseEvent) {
+      if (voterPopoverRef.current && !voterPopoverRef.current.contains(e.target as Node)) {
+        setIsVoterPopoverOpen(false)
+      }
+    }
+    document.addEventListener("mousedown", handleOutsideClick)
+    return () => document.removeEventListener("mousedown", handleOutsideClick)
+  }, [isVoterPopoverOpen])
 
   const liveBlocksRef = useRef<LiveLineBlock[]>(liveBlocks)
   const undoStackRef = useRef<LiveLineBlock[][]>([])
@@ -2176,7 +2194,7 @@ export function PlaceDiaryPanel({
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#1A9E7A] text-white text-sm font-extrabold mt-0.5">
                   {place.order}
                 </span>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="text-lg font-extrabold text-[#18181B] leading-snug">
                       {place.name}
@@ -2186,10 +2204,13 @@ export function PlaceDiaryPanel({
                     </span>
                   </div>
 
-                  {/* 주소 + 원클릭 복사 버튼 */}
-                  <div className="flex items-center gap-1.5 mt-1.5">
+                  {/* 주소(1줄 말줄임) + 원클릭 복사 버튼 */}
+                  <div className="flex items-center gap-1.5 mt-1.5 min-w-0">
                     <MapPin className="size-3.5 text-[#1A9E7A] shrink-0" />
-                    <span className="text-xs font-semibold text-[#6B6B72] break-words min-w-0">
+                    <span
+                      title={place.address || "위치 미지정"}
+                      className="text-xs font-semibold text-[#6B6B72] truncate min-w-0"
+                    >
                       {place.address || "위치 미지정"}
                     </span>
                     {place.address && (
@@ -2223,34 +2244,120 @@ export function PlaceDiaryPanel({
               </div>
             </div>
 
-            {/* 찬반 투표 + Google Maps 외부 열기 */}
+            {/* 통합 찬반 투표 영역 (아이콘 전용 + 클릭 시 투표자 말풍선 팝오버) + Google Maps 외부 열기 */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               {onVote ? (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onVote(place.id, "up")}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
-                      place.myVote === "UP"
-                        ? "border-[#1A9E7A] bg-[#1A9E7A] text-white"
-                        : "border-[#E2E2DA] bg-[#F8F8F6] hover:border-[#1A9E7A]/50 text-[#27272A]"
-                    }`}
-                  >
-                    <ThumbsUp className="size-3.5" />
-                    <span>찬성 {place.votesUp}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onVote(place.id, "down")}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
-                      place.myVote === "DOWN"
-                        ? "border-rose-500 bg-rose-500 text-white"
-                        : "border-[#E2E2DA] bg-[#F8F8F6] hover:border-rose-300 text-[#6B6B72]"
-                    }`}
-                  >
-                    <ThumbsDown className="size-3.5" />
-                    <span>반대 {place.votesDown}</span>
-                  </button>
+                <div ref={voterPopoverRef} className="relative">
+                  <div className="inline-flex items-center rounded-xl border border-[#E2E2DA] bg-[#F8F8F6] p-0.5 shadow-2xs">
+                    <button
+                      type="button"
+                      aria-label="찬성"
+                      onClick={() => onVote(place.id, "up")}
+                      className={`inline-flex items-center gap-1 rounded-[10px] px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                        place.myVote === "UP"
+                          ? "bg-[#EDFAF4] text-[#148466]"
+                          : "text-[#52525B] hover:bg-white hover:text-[#18181B]"
+                      }`}
+                    >
+                      <ThumbsUp className="size-3.5" />
+                      <span className="tabular-nums">{place.votesUp}</span>
+                    </button>
+
+                    <span className="h-4 w-px bg-[#E2E2DA]" />
+
+                    <button
+                      type="button"
+                      aria-label="반대"
+                      onClick={() => onVote(place.id, "down")}
+                      className={`inline-flex items-center gap-1 rounded-[10px] px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                        place.myVote === "DOWN"
+                          ? "bg-rose-50 text-rose-600"
+                          : "text-[#71717A] hover:bg-white hover:text-[#18181B]"
+                      }`}
+                    >
+                      <ThumbsDown className="size-3.5" />
+                      <span className="tabular-nums">{place.votesDown}</span>
+                    </button>
+
+                    <span className="h-4 w-px bg-[#E2E2DA]" />
+
+                    <button
+                      type="button"
+                      aria-label="투표한 멤버 보기"
+                      title="투표한 멤버 보기"
+                      onClick={() => setIsVoterPopoverOpen((prev) => !prev)}
+                      className={`inline-flex items-center justify-center rounded-[10px] px-2 py-1.5 text-[#71717A] hover:bg-white hover:text-[#18181B] transition cursor-pointer ${
+                        isVoterPopoverOpen ? "bg-white text-[#18181B]" : ""
+                      }`}
+                    >
+                      <ChevronDown
+                        className={`size-3.5 transition-transform ${
+                          isVoterPopoverOpen ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {/* 투표자 목록 말풍선 팝오버 */}
+                  {isVoterPopoverOpen && (
+                    <div className="absolute left-0 top-full mt-2.5 z-40 w-64 rounded-2xl border border-[#E2E2DA] bg-white p-3 shadow-[0_16px_40px_rgba(24,24,27,0.14)] animate-in fade-in zoom-in-95 duration-150">
+                      {/* 말풍선 상단 꼬리 */}
+                      <span
+                        aria-hidden
+                        className="absolute -top-1.5 left-7 size-3 rotate-45 border-l border-t border-[#E2E2DA] bg-white"
+                      />
+                      <div className="relative space-y-2">
+                        <div className="flex items-center justify-between pb-1.5 border-b border-[#F0F0EA]">
+                          <span className="text-[11px] font-extrabold text-[#71717A]">
+                            투표 현황 ({(place.voters || []).length}명)
+                          </span>
+                        </div>
+                        {!place.voters || place.voters.length === 0 ? (
+                          <p className="py-3 text-center text-xs font-medium text-[#A1A1AA]">
+                            아직 투표한 멤버가 없습니다.
+                          </p>
+                        ) : (
+                          <ul className="max-h-48 overflow-y-auto space-y-1.5 custom-scrollbar">
+                            {place.voters.map((voter) => {
+                              const isUp = voter.voteType === "UP"
+                              return (
+                                <li
+                                  key={`${voter.userId}-${voter.voteType}`}
+                                  className="flex items-center justify-between gap-2 rounded-xl px-1.5 py-1 hover:bg-[#F8F8F6]"
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <UserAvatar
+                                      profileImage={voter.profileImage}
+                                      nickname={voter.nickname}
+                                      size="sm"
+                                      className="!size-7 text-sm shrink-0"
+                                    />
+                                    <span className="truncate text-xs font-bold text-[#18181B]">
+                                      {voter.nickname}
+                                    </span>
+                                  </div>
+                                  <span
+                                    className={`inline-flex size-6 shrink-0 items-center justify-center rounded-lg ${
+                                      isUp
+                                        ? "bg-[#EDFAF4] text-[#148466]"
+                                        : "bg-rose-50 text-rose-600"
+                                    }`}
+                                    title={isUp ? "찬성" : "반대"}
+                                  >
+                                    {isUp ? (
+                                      <ThumbsUp className="size-3" />
+                                    ) : (
+                                      <ThumbsDown className="size-3" />
+                                    )}
+                                  </span>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div />

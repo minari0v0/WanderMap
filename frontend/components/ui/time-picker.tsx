@@ -18,14 +18,6 @@ export interface TimePickerProps {
 
 const HOURS_12 = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 const MINUTES_5 = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]
-const QUICK_TIMES = [
-  { label: "오전 9시", value: "09:00" },
-  { label: "오전 11시", value: "11:00" },
-  { label: "오후 1시", value: "13:00" },
-  { label: "오후 3시", value: "15:00" },
-  { label: "오후 6시", value: "18:00" },
-  { label: "오후 8시", value: "20:00" },
-]
 
 function parse24HourTime(timeStr?: string): {
   period: "AM" | "PM"
@@ -164,6 +156,13 @@ export function TimePicker({
     }
   }
 
+  function handleGentleWheel(e: React.WheelEvent<HTMLDivElement>) {
+    e.preventDefault()
+    if (e.deltaY === 0) return
+    const delta = Math.sign(e.deltaY) * Math.min(32, Math.max(16, Math.abs(e.deltaY) * 0.28))
+    e.currentTarget.scrollTop += delta
+  }
+
   const alignClass =
     align === "left"
       ? "left-0"
@@ -220,27 +219,6 @@ export function TimePicker({
             </span>
           </div>
 
-          {/* 빠른 시간 선택 칩 */}
-          <div className="grid grid-cols-3 gap-1.5 py-2.5 border-b border-[#E2E2DA]/60">
-            {QUICK_TIMES.map((qt) => {
-              const active = previewTime24 === qt.value
-              return (
-                <button
-                  key={qt.value}
-                  type="button"
-                  onClick={() => handleConfirm(qt.value)}
-                  className={`py-1.5 rounded-xl text-[11px] font-extrabold transition cursor-pointer ${
-                    active
-                      ? "bg-[#1A9E7A] text-white"
-                      : "bg-[#F7F7F2] hover:bg-[#EDFAF4] text-[#52525B] hover:text-[#1A9E7A]"
-                  }`}
-                >
-                  {qt.label}
-                </button>
-              )
-            })}
-          </div>
-
           {/* 3열 휠/그리드 선택기: [오전/오후] | [시] | [분] */}
           <div className="grid grid-cols-3 gap-2 py-2.5">
             {/* 1. 오전 / 오후 */}
@@ -270,7 +248,8 @@ export function TimePicker({
               <span className="text-[11px] font-bold text-[#8A8A93] text-center">시</span>
               <div
                 ref={hourListRef}
-                className="relative h-[136px] overflow-y-auto pr-0.5 space-y-1 custom-scrollbar"
+                onWheel={handleGentleWheel}
+                className="relative h-[136px] overflow-y-auto overscroll-contain pr-0.5 space-y-1 custom-scrollbar"
               >
                 {HOURS_12.map((h) => {
                   const active = hour12 === h
@@ -300,7 +279,8 @@ export function TimePicker({
               <span className="text-[11px] font-bold text-[#8A8A93] text-center">분</span>
               <div
                 ref={minuteListRef}
-                className="relative h-[136px] overflow-y-auto pr-0.5 space-y-1 custom-scrollbar"
+                onWheel={handleGentleWheel}
+                className="relative h-[136px] overflow-y-auto overscroll-contain pr-0.5 space-y-1 custom-scrollbar"
               >
                 {MINUTES_5.map((m) => {
                   const active = minute === m

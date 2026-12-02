@@ -383,9 +383,6 @@ export function AddPlaceModal({
                   <p className="text-sm font-extrabold text-[#27272A]">
                     검색어를 입력하고 Enter를 눌러 주세요
                   </p>
-                  <p className="text-xs font-medium text-[#8A8A93]">
-                    검색 결과에서 장소를 선택하면 지도 핀과 주소가 자동으로 연결됩니다.
-                  </p>
                 </div>
               )}
             </div>
