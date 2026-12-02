@@ -201,22 +201,35 @@ export default function SettingsPage() {
       setIsInitializing(false)
     })
 
-    // OAuth 계정 연결 콜백 결과 처리
+    // OAuth 계정 연결 콜백 결과 처리 (로그인된 본인 브라우저에서 link-confirm 최종 확인)
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search)
-      const oauthLinked = params.get("oauthLinked")
+      const linkCode = params.get("linkCode")
       const oauthError = params.get("oauthError")
-      if (oauthLinked) {
-        const label =
-          oauthLinked === "GOOGLE"
-            ? "구글"
-            : oauthLinked === "KAKAO"
-              ? "카카오"
-              : oauthLinked === "NAVER"
-                ? "네이버"
-                : oauthLinked
-        showToast(`${label} 계정이 성공적으로 연결되었습니다.`, "success")
-        window.history.replaceState({}, "", "/settings")
+      if (linkCode) {
+        router.replace("/settings")
+        authService
+          .confirmSocialLink(linkCode)
+          .then(({ provider, user: updatedUser }) => {
+            setUser(updatedUser)
+            authService.setSession(updatedUser)
+            const label =
+              provider === "GOOGLE"
+                ? "구글"
+                : provider === "KAKAO"
+                  ? "카카오"
+                  : provider === "NAVER"
+                    ? "네이버"
+                    : provider
+            showToast(`${label} 계정이 성공적으로 연결되었습니다.`, "success")
+          })
+          .catch((err: any) => {
+            const msg =
+              err?.response?.data?.message ||
+              err?.response?.data?.error ||
+              "소셜 계정 연결 확인에 실패했습니다. 다시 시도해 주세요."
+            showToast(msg, "error")
+          })
       } else if (oauthError) {
         const errMsg =
           oauthError === "ALREADY_LINKED"
@@ -225,7 +238,7 @@ export default function SettingsPage() {
               ? "소셜 계정 연결이 취소되었습니다."
               : "소셜 계정 연결 중 오류가 발생했습니다. 다시 시도해 주세요."
         showToast(errMsg, "error")
-        window.history.replaceState({}, "", "/settings")
+        router.replace("/settings")
       }
     }
   }, [router])

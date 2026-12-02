@@ -22,11 +22,13 @@ public class OAuthStateStore {
     private static final String PENDING_PREFIX = "auth:oauth:pending:";
     private static final String EXCHANGE_PREFIX = "auth:oauth:exchange:";
     private static final String LINK_TICKET_PREFIX = "auth:oauth:link-ticket:";
+    private static final String PENDING_LINK_PREFIX = "auth:oauth:pending-link:";
 
     private static final Duration STATE_TTL = Duration.ofMinutes(5);
     private static final Duration PENDING_TTL = Duration.ofMinutes(10);
     private static final Duration EXCHANGE_TTL = Duration.ofMinutes(2);
     private static final Duration LINK_TICKET_TTL = Duration.ofMinutes(1);
+    private static final Duration PENDING_LINK_TTL = Duration.ofMinutes(2);
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final Base64.Encoder B64_ENCODER = Base64.getUrlEncoder().withoutPadding();
@@ -40,6 +42,8 @@ public class OAuthStateStore {
     public record OAuthStatePayload(String provider, String mode, Long linkUserId, String redirectPath, String nonce) {}
 
     public record LinkTicketPayload(String provider, Long userId) {}
+
+    public record PendingLinkPayload(Long userId, String provider, String oauthId) {}
 
     public record PendingSocialSignupPayload(
             String provider,
@@ -103,6 +107,30 @@ public class OAuthStateStore {
             if (parts.length < 2 || parts[1].isEmpty()) return Optional.empty();
             try {
                 return Optional.of(new LinkTicketPayload(dec(parts[0]), Long.parseLong(parts[1])));
+            } catch (NumberFormatException e) {
+                return Optional.empty();
+            }
+        });
+    }
+
+    public String createPendingLink(PendingLinkPayload payload) {
+        String code = randomToken(24);
+        String encoded = String.join("|",
+                String.valueOf(payload.userId()),
+                enc(payload.provider()),
+                enc(payload.oauthId())
+        );
+        save(PENDING_LINK_PREFIX + code, encoded, PENDING_LINK_TTL);
+        return code;
+    }
+
+    public Optional<PendingLinkPayload> consumePendingLink(String code) {
+        if (code == null || code.isBlank()) return Optional.empty();
+        return consume(PENDING_LINK_PREFIX + code.trim()).flatMap(raw -> {
+            String[] parts = raw.split("\\|", -1);
+            if (parts.length < 3 || parts[0].isEmpty()) return Optional.empty();
+            try {
+                return Optional.of(new PendingLinkPayload(Long.parseLong(parts[0]), dec(parts[1]), dec(parts[2])));
             } catch (NumberFormatException e) {
                 return Optional.empty();
             }
@@ -205,16 +233,22 @@ public class OAuthStateStore {
     }
 
     private Optional<String> consume(String key) {
-        Optional<String> val = get(key);
-        fallbackStore.remove(key);
         if (redisTemplate != null) {
             try {
-                redisTemplate.delete(key);
+                String val = redisTemplate.opsForValue().getAndDelete(key);
+                fallbackStore.remove(key);
+                if (val != null) {
+                    return Optional.of(val);
+                }
             } catch (Exception e) {
-                log.warn("Redis unavailable during OAuthStateStore.delete. key={}, cause={}", key, e.getMessage());
+                log.warn("Redis unavailable during OAuthStateStore.consume; checking fallback. key={}, cause={}", key, e.getMessage());
             }
         }
-        return val;
+        FallbackEntry entry = fallbackStore.remove(key);
+        if (entry != null && entry.expiresAt().isAfter(Instant.now())) {
+            return Optional.of(entry.value());
+        }
+        return Optional.empty();
     }
 
     private static String randomToken(int numBytes) {

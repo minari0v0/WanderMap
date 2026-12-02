@@ -247,6 +247,16 @@ export const authService = {
     return response.data.authorizeUrl
   },
 
+  confirmSocialLink: async (
+    code: string
+  ): Promise<{ provider: string; user: UserResponse }> => {
+    const response = await apiClient.post<{ provider: string; user: UserResponse }>(
+      "/api/auth/oauth/link-confirm",
+      { code }
+    )
+    return response.data
+  },
+
   exchangeOAuthCode: async (code: string): Promise<AuthTokenResponse> => {
     const response = await apiClient.post<AuthTokenResponse>(
       "/api/auth/oauth/exchange",

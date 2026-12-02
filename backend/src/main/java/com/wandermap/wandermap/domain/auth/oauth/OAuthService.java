@@ -5,6 +5,8 @@ import com.wandermap.wandermap.domain.auth.UserRepository;
 import com.wandermap.wandermap.domain.auth.UserResponse;
 import com.wandermap.wandermap.domain.auth.UserSocialAccount;
 import com.wandermap.wandermap.domain.auth.UserSocialAccountRepository;
+import com.wandermap.wandermap.global.exception.ForbiddenException;
+import com.wandermap.wandermap.global.exception.UnauthorizedException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -55,6 +57,8 @@ public class OAuthService {
     public record OAuthLoginResult(UserResponse user, String redirect) {}
 
     public record AuthorizeRedirect(String url, String nonce) {}
+
+    public record LinkConfirmResult(String provider, UserResponse user) {}
 
     public String generateUniqueRandomNickname() {
         java.util.concurrent.ThreadLocalRandom rnd = java.util.concurrent.ThreadLocalRandom.current();
@@ -299,19 +303,55 @@ public class OAuthService {
             return buildFrontendRedirect("/settings", "oauthError", "ALREADY_LINKED");
         }
 
-        if (socialAccountRepository.findByUserIdAndProvider(userId, provider).isEmpty()) {
-            socialAccountRepository.save(UserSocialAccount.builder()
-                    .user(user)
-                    .provider(provider)
-                    .oauthId(profile.oauthId())
-                    .build());
-        }
+        // 콜백에서 즉시 연결하지 않고, 로그인된 본인 브라우저의 link-confirm에서 확인 후 연결
+        String linkCode = stateStore.createPendingLink(
+                new OAuthStateStore.PendingLinkPayload(userId, provider, profile.oauthId())
+        );
 
         return UriComponentsBuilder.fromUriString(properties.getFrontendUrl() + "/settings")
-                .queryParam("oauthLinked", provider)
+                .queryParam("linkCode", linkCode)
                 .build()
                 .encode()
                 .toUriString();
+    }
+
+    @Transactional
+    public LinkConfirmResult confirmLink(String code, Long currentUserId) {
+        if (currentUserId == null) {
+            throw new UnauthorizedException("로그인이 필요합니다.");
+        }
+        OAuthStateStore.PendingLinkPayload payload = stateStore.consumePendingLink(code)
+                .orElseThrow(() -> new ForbiddenException("소셜 계정 연결 요청이 유효하지 않습니다."));
+
+        if (!currentUserId.equals(payload.userId())) {
+            throw new ForbiddenException("소셜 계정 연결 요청이 유효하지 않습니다.");
+        }
+
+        User user = userRepository.findById(currentUserId)
+                .orElseThrow(() -> new UnauthorizedException("로그인이 필요합니다."));
+
+        String provider = normalizeProvider(payload.provider());
+        String oauthId = payload.oauthId();
+
+        Optional<UserSocialAccount> existingByOauth = socialAccountRepository.findByProviderAndOauthId(provider, oauthId);
+        if (existingByOauth.isPresent() && !existingByOauth.get().getUser().getId().equals(currentUserId)) {
+            throw new IllegalArgumentException("이미 다른 WanderMap 계정에 연결된 소셜 계정입니다.");
+        }
+
+        Optional<User> existingPrimary = userRepository.findByProviderAndOauthId(provider, oauthId);
+        if (existingPrimary.isPresent() && !existingPrimary.get().getId().equals(currentUserId)) {
+            throw new IllegalArgumentException("이미 다른 WanderMap 계정에 연결된 소셜 계정입니다.");
+        }
+
+        if (socialAccountRepository.findByUserIdAndProvider(currentUserId, provider).isEmpty()) {
+            socialAccountRepository.save(UserSocialAccount.builder()
+                    .user(user)
+                    .provider(provider)
+                    .oauthId(oauthId)
+                    .build());
+        }
+
+        return new LinkConfirmResult(provider, buildUserResponse(user));
     }
 
     private String handleLoginCallback(String provider, String redirectPath, OAuthProviderClient.OAuthUserProfile profile) {

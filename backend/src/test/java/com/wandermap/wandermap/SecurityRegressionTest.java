@@ -58,6 +58,7 @@ class SecurityRegressionTest {
     @Autowired private PasswordResetTokenStore passwordResetTokenStore;
     @Autowired private AuthService authService;
     @Autowired private PasswordEncoder passwordEncoder;
+    @Autowired private com.wandermap.wandermap.domain.auth.UserSocialAccountRepository userSocialAccountRepository;
 
     private User ownerUser;
     private User outsiderUser;
@@ -216,5 +217,50 @@ class SecurityRegressionTest {
                 IllegalArgumentException.class,
                 () -> authService.confirmPasswordReset(token, "AnotherPass1234", "AnotherPass1234")
         );
+    }
+
+    @Test
+    void oauthLinkConfirmRejectsDifferentUserAndUnauthenticatedAndReuse() throws Exception {
+        // 1. 다른 유저(outsider)가 owner의 linkCode로 확인 시도 → 403, 연결 안 됨
+        String codeForOtherUser = oauthStateStore.createPendingLink(
+                new OAuthStateStore.PendingLinkPayload(ownerUser.getId(), "GOOGLE", "g-oauth-999")
+        );
+        mockMvc.perform(post("/api/auth/oauth/link-confirm")
+                        .header("Authorization", "Bearer " + outsiderToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"" + codeForOtherUser + "\"}"))
+                .andExpect(status().isForbidden());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                userSocialAccountRepository.findByProviderAndOauthId("GOOGLE", "g-oauth-999").isEmpty()
+        );
+
+        // 2. 비로그인 요청 → 401
+        String codeForUnauth = oauthStateStore.createPendingLink(
+                new OAuthStateStore.PendingLinkPayload(ownerUser.getId(), "KAKAO", "k-oauth-888")
+        );
+        mockMvc.perform(post("/api/auth/oauth/link-confirm")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"" + codeForUnauth + "\"}"))
+                .andExpect(status().isUnauthorized());
+
+        // 3. 본인(owner) 정상 확인 → 200 & DB 연결 완료, 같은 code 재사용 → 403
+        String validCode = oauthStateStore.createPendingLink(
+                new OAuthStateStore.PendingLinkPayload(ownerUser.getId(), "NAVER", "n-oauth-777")
+        );
+        mockMvc.perform(post("/api/auth/oauth/link-confirm")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"" + validCode + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.provider", is("NAVER")));
+        org.junit.jupiter.api.Assertions.assertTrue(
+                userSocialAccountRepository.findByProviderAndOauthId("NAVER", "n-oauth-777").isPresent()
+        );
+
+        mockMvc.perform(post("/api/auth/oauth/link-confirm")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"" + validCode + "\"}"))
+                .andExpect(status().isForbidden());
     }
 }

@@ -132,6 +132,17 @@ public class OAuthController {
         }
     }
 
+    @PostMapping("/link-confirm")
+    public ResponseEntity<Map<String, Object>> confirmLink(@RequestBody Map<String, String> body) {
+        String code = body != null ? body.get("code") : null;
+        Long currentUserId = SecurityUtils.getCurrentUserId();
+        OAuthService.LinkConfirmResult result = oauthService.confirmLink(code, currentUserId);
+        return ResponseEntity.ok(Map.of(
+                "provider", result.provider(),
+                "user", result.user()
+        ));
+    }
+
     @PostMapping("/exchange")
     public ResponseEntity<?> exchangeCode(@RequestBody Map<String, String> body) {
         try {
