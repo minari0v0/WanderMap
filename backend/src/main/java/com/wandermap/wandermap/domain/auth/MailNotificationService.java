@@ -4,6 +4,7 @@ import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -24,6 +25,7 @@ import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 @Slf4j
 @Service
@@ -33,6 +35,7 @@ public class MailNotificationService {
     private static final byte[] LOGO_PNG_BYTES = renderWanderMapLogoPng();
 
     private final JavaMailSender mailSender;
+    private final boolean localProfile;
     private final String mailUsername;
     private final String mailFrom;
     private final String mailFromName;
@@ -40,12 +43,15 @@ public class MailNotificationService {
 
     public MailNotificationService(
             ObjectProvider<JavaMailSender> mailSenderProvider,
+            Environment environment,
             @Value("${spring.mail.username:}") String mailUsername,
             @Value("${app.mail.from:${spring.mail.username:no-reply@wandermap.com}}") String mailFrom,
             @Value("${app.mail.from-name:WanderMap}") String mailFromName,
             @Value("${app.mail.reply-to:no-reply@wandermap.com}") String mailReplyTo
     ) {
         this.mailSender = mailSenderProvider != null ? mailSenderProvider.getIfAvailable() : null;
+        this.localProfile = environment != null
+                && Arrays.stream(environment.getActiveProfiles()).anyMatch("local"::equalsIgnoreCase);
         this.mailUsername = mailUsername != null ? mailUsername.trim() : "";
         this.mailFrom = (mailFrom != null && !mailFrom.isBlank()) ? mailFrom.trim() : this.mailUsername;
         this.mailFromName = (mailFromName != null && !mailFromName.isBlank()) ? mailFromName.trim() : "WanderMap";
@@ -104,7 +110,12 @@ public class MailNotificationService {
             String html = wrapBrandTemplate(bodyContent);
 
             if (!isSmtpConfigured()) {
-                log.info("[Mail] SMTP 미설정 - 비밀번호 재설정 링크 로컬 콘솔 출력 (to={})", toEmail);
+                if (localProfile) {
+                    log.info("\n==========================================\n[WanderMap 비밀번호 재설정 링크 (local 콘솔)]\nTo: {}\nLink: {}\n==========================================",
+                            toEmail, resetUrl);
+                } else {
+                    log.warn("[Mail] SMTP 미설정 - 비밀번호 재설정 메일 미발송 (to={})", toEmail);
+                }
                 return;
             }
 
@@ -145,7 +156,11 @@ public class MailNotificationService {
         String html = wrapBrandTemplate(bodyContent);
 
         if (!isSmtpConfigured()) {
-            log.info("[Email Verification (로컬 콘솔 폴백)] To: {}, Code: {} (유효시간 5분)", toEmail, code);
+            if (localProfile) {
+                log.info("[Email Verification (local 콘솔)] To: {}, Code: {} (유효시간 5분)", toEmail, code);
+            } else {
+                log.warn("[Mail] SMTP 미설정 - 이메일 인증 코드 메일 미발송 (to={})", toEmail);
+            }
             return;
         }
 
