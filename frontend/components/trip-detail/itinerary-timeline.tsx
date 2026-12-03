@@ -221,7 +221,8 @@ export function ItineraryTimeline({
             </div>
           </div>
 
-          {/* 1.5 일자별 지출 요약 바 / 펼침 시 아바타 중심 지출 뷰 */}
+          {/* 1.5 일자별 지출 요약 바 (멤버에게만 노출) */}
+          {!readOnly && (
           <DayExpenseBar
             activeDay={activeDay}
             daySummary={currentDayExpense}
@@ -244,6 +245,7 @@ export function ItineraryTimeline({
             onAddExpense={onAddExpense}
             onDeleteExpense={onDeleteExpense}
           />
+          )}
 
           {/* 2. 장소 카드 리스트 (지출 화면이 닫혀 있을 때만 표시) */}
           {!isExpenseOpen && (

@@ -13,6 +13,7 @@ import {
   tripService,
   type TripResponse,
   type TripItineraryResponse,
+  type SharedTripResponse,
   type UpdatePlaceDiaryPayload,
   type TripExpenseSummaryResponse,
   type CreateExpensePayload,
@@ -20,6 +21,7 @@ import {
 } from "@/lib/trip-service"
 import { authService, type UserResponse } from "@/lib/auth-service"
 import { showToast } from "@/components/ui/system-alert"
+import { UserAvatar } from "@/components/ui/user-avatar"
 import { useRouter } from "next/navigation"
 import {
   Compass,
@@ -27,6 +29,9 @@ import {
   Calendar,
   FileText,
   AlertCircle,
+  UserPlus,
+  Loader2,
+  X,
 } from "lucide-react"
 
 interface WanderMapProps {
@@ -128,7 +133,76 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
   const [loading, setLoading] = useState(true)
   const [isAddPlaceModalOpen, setIsAddPlaceModalOpen] = useState(false)
   const [modalInitialPlace, setModalInitialPlace] = useState<PlaceSearchItem | null>(null)
+  const [isMember, setIsMember] = useState(false)
+  const [sharedOwner, setSharedOwner] = useState<{
+    nickname: string
+    profileImage?: string | null
+    memberCount: number
+  } | null>(null)
+  const [isInviteBarDismissed, setIsInviteBarDismissed] = useState(false)
+  const [isJoining, setIsJoining] = useState(false)
   const voteSeqRef = useRef<Record<string, number>>({})
+
+  function applySharedTripData(shared: SharedTripResponse) {
+    setTrip({
+      id: shared.trip.id,
+      inviteCode: shared.trip.inviteCode,
+      title: shared.trip.title,
+      destination: shared.trip.destination,
+      startDate: shared.trip.startDate,
+      endDate: shared.trip.endDate,
+      status: shared.trip.status,
+      createdById: null,
+      createdByName: shared.trip.ownerNickname,
+      members: [],
+    })
+    const convertedItinerary: TripItineraryResponse = {
+      tripId: shared.itinerary.tripId,
+      totalDays: shared.itinerary.totalDays,
+      memberCount: shared.itinerary.memberCount,
+      days: shared.itinerary.days.map((d) => ({
+        id: d.id,
+        dayNumber: d.dayNumber,
+        date: d.date,
+        memo: "",
+        places: d.places.map((p) => ({
+          id: p.id,
+          placeId: null,
+          dayNumber: p.dayNumber,
+          visitOrder: p.visitOrder,
+          name: p.name,
+          category: p.category,
+          address: p.address,
+          latitude: p.latitude ?? null,
+          longitude: p.longitude ?? null,
+          expectedVisitTime: p.expectedVisitTime,
+          durationMinutes: 60,
+          travelMinutesFromPrev: 0,
+          memo: "",
+          rating: null,
+          review: "",
+          photos: [],
+          status: p.status,
+          votesUp: p.votesUp,
+          votesDown: p.votesDown,
+          myVote: null,
+          voters: [],
+        })),
+      })),
+    }
+    setItinerary(convertedItinerary)
+    setExpenseSummary(null)
+    setIsMember(false)
+    setSharedOwner({
+      nickname: shared.trip.ownerNickname,
+      profileImage: shared.trip.ownerProfileImage,
+      memberCount: shared.trip.memberCount,
+    })
+    const firstDayPlaces = convertedItinerary.days[0]?.places || []
+    if (firstDayPlaces.length > 0) {
+      setActiveId(String(firstDayPlaces[0].id))
+    }
+  }
 
   useEffect(() => {
     const user = authService.getSession()
@@ -145,25 +219,41 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
   useEffect(() => {
     async function loadTripAndItinerary() {
       const session = authService.getSession()
+      const hasToken = Boolean(session && authService.getAccessToken())
+      setIsInviteBarDismissed(false)
+
       try {
         const cleanTripId = decodeURIComponent(tripId || "").trim()
-        let tripData: TripResponse
+        const isNumericId = /^\d+$/.test(cleanTripId)
 
+        // 초대코드 링크 + 비로그인 게스트 → 공개 공유 API로 즉시 보기 전용 렌더링
+        if (!isNumericId && !hasToken) {
+          const shared = await tripService.getSharedTrip(cleanTripId)
+          applySharedTripData(shared)
+          return
+        }
+
+        let tripData: TripResponse | null = null
         try {
           tripData = await tripService.getTrip(cleanTripId)
         } catch (tripErr: any) {
-          const searchParams =
-            typeof window !== "undefined"
-              ? new URLSearchParams(window.location.search)
-              : null
-          const fallbackId = searchParams?.get("id")
-          if (fallbackId && /^\d+$/.test(fallbackId) && fallbackId !== cleanTripId) {
-            tripData = await tripService.getTrip(Number(fallbackId))
-          } else {
-            throw tripErr
+          const status = tripErr?.response?.status
+          // 초대코드로 진입한 로그인 비멤버(403) 또는 만료 토큰(401) → 공유 보기 전용으로 자연스럽게 전환
+          if (!isNumericId && (status === 403 || status === 401)) {
+            if (status === 401) {
+              authService.clearSession()
+              setCurrentUser(null)
+            }
+            const shared = await tripService.getSharedTrip(cleanTripId)
+            applySharedTripData(shared)
+            return
           }
+          throw tripErr
         }
+
         setTrip(tripData)
+        setIsMember(true)
+        setSharedOwner(null)
 
         const [itinResult, expenseResult] = await Promise.allSettled([
           tripService.getItinerary(tripData.id, session?.id),
@@ -206,12 +296,52 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
       }
     }
     loadTripAndItinerary()
-  }, [tripId])
+  }, [tripId, router])
 
-  const isGuest = readOnly || !currentUser
+  const isUnauthenticatedGuest = !currentUser
+  const isNonMemberLoggedIn = Boolean(currentUser && !isMember && !readOnly)
+  const isGuest = readOnly || !currentUser || !isMember
 
   function requireLoginToast() {
+    if (isNonMemberLoggedIn) {
+      showToast("이 여행에 참여한 멤버만 편집할 수 있습니다. 상단의 '참여하기'를 눌러 주세요.", "warning")
+      return
+    }
     showToast("로그인이 필요한 기능입니다.", "warning")
+  }
+
+  async function handleJoinTrip() {
+    if (!currentUser || !trip?.inviteCode || isJoining) return
+    setIsJoining(true)
+    try {
+      const joinedTrip = await tripService.joinTrip(trip.inviteCode)
+      setTrip(joinedTrip)
+      setIsMember(true)
+      setSharedOwner(null)
+      setIsInviteBarDismissed(true)
+
+      const [itinResult, expenseResult] = await Promise.allSettled([
+        tripService.getItinerary(joinedTrip.id, currentUser.id),
+        tripService.getExpenses(joinedTrip.id),
+      ])
+      if (itinResult.status === "fulfilled") {
+        setItinerary(itinResult.value)
+      }
+      if (expenseResult.status === "fulfilled") {
+        setExpenseSummary(expenseResult.value)
+      }
+      window.dispatchEvent(new Event("wandermap:trips-updated"))
+      showToast(`'${joinedTrip.title}' 여행에 참여했습니다! 이제 함께 편집할 수 있어요.`, "success")
+    } catch (err: any) {
+      showToast(
+        err?.response?.data?.message ||
+          err?.response?.data?.error ||
+          "여행 참여에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+        "error"
+      )
+    } finally {
+      setIsJoining(false)
+    }
   }
 
   const currentDayObj = useMemo(() => {
@@ -645,24 +775,28 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
             </div>
           </div>
 
-          {/* 우측 상단 컨트롤: 멤버 프로필 아이콘 & 공유 드롭다운 + 취향 설문(또는 게스트 로그인 버튼) */}
+          {/* 우측 상단 컨트롤: 멤버(공유+취향설문) / 로그인 비멤버(참여하기) / 비로그인 게스트(로그인) */}
           <div className="flex items-center gap-2.5 shrink-0">
-            <MembersBox
-              tripId={trip.id}
-              inviteCode={trip.inviteCode}
-              createdById={trip.createdById}
-              createdByName={trip.createdByName}
-              readOnly={isGuest}
-              currentUser={currentUser}
-              currentUserRole={currentUserRole}
-              members={trip.members}
-              onCopySuccess={(msg) => showToast(msg, "success")}
-            />
+            {isMember && !readOnly && (
+              <>
+                <MembersBox
+                  tripId={trip.id}
+                  inviteCode={trip.inviteCode}
+                  createdById={trip.createdById}
+                  createdByName={trip.createdByName}
+                  readOnly={isGuest}
+                  currentUser={currentUser}
+                  currentUserRole={currentUserRole}
+                  members={trip.members}
+                  onCopySuccess={(msg) => showToast(msg, "success")}
+                />
+                <div className="h-6 w-px bg-[#E2E2DA] hidden sm:block" />
+              </>
+            )}
 
-            <div className="h-6 w-px bg-[#E2E2DA] hidden sm:block" />
-
-            {isGuest ? (
+            {isUnauthenticatedGuest ? (
               <button
+                type="button"
                 onClick={() =>
                   router.push(
                     `/login?redirect=${encodeURIComponent(
@@ -674,8 +808,23 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
               >
                 로그인하고 함께 편집
               </button>
+            ) : isNonMemberLoggedIn ? (
+              <button
+                type="button"
+                disabled={isJoining}
+                onClick={handleJoinTrip}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1A9E7A] px-4 py-2 text-xs sm:text-sm font-extrabold text-white hover:bg-[#158063] disabled:opacity-50 transition shadow-xs cursor-pointer"
+              >
+                {isJoining ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <UserPlus className="size-4" />
+                )}
+                <span>이 여행에 참여하기</span>
+              </button>
             ) : (
               <button
+                type="button"
                 onClick={() => router.push(`/trips/${trip.inviteCode || tripId}/preferences`)}
                 className="flex items-center gap-2 rounded-xl border border-[#E2E2DA] hover:border-[#1A9E7A] bg-white px-3.5 py-2 text-xs sm:text-sm font-extrabold text-[#18181B] hover:text-[#1A9E7A] transition shadow-2xs cursor-pointer"
               >
@@ -690,7 +839,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
         {/* 메인 2단 레이아웃: [좌측: 100% 풀스크린 동선 지도] / [우측: 장소 리스트 ↔ 장소 상세 슬라이드 패널] */}
         <main className="flex-1 grid grid-cols-1 lg:grid-cols-[1fr_440px] gap-4 p-4 overflow-hidden bg-[#F8F8F6]">
           {/* 좌측(중앙) 영역: 별도 패널 분할 없이 지도가 100% 꽉 차게 렌더링 (핀 클릭 시 1단계 '장소 정보' 탭 오픈) */}
-          <div className="h-full min-h-0 rounded-2xl border border-[#E2E2DA] bg-white shadow-xs overflow-hidden">
+          <div className="relative h-full min-h-0 rounded-2xl border border-[#E2E2DA] bg-white shadow-xs overflow-hidden">
             <MapView
               places={places}
               activeId={selectedPlace?.id || activeId}
@@ -704,6 +853,52 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
                 setIsAddPlaceModalOpen(true)
               }}
             />
+
+            {/* 로그인한 비멤버에게만 표시되는 하단 플로팅 초대 바 (닫아도 상단 '이 여행에 참여하기' 버튼 유지) */}
+            {isNonMemberLoggedIn && !isInviteBarDismissed && (
+              <div className="pointer-events-auto absolute inset-x-4 bottom-5 z-20 mx-auto max-w-lg rounded-2xl border border-[#CBE7D9] bg-white/95 px-4 py-3 shadow-[0_16px_40px_rgba(24,24,27,0.14)] backdrop-blur-xs animate-in fade-in slide-in-from-bottom-2 duration-200">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <UserAvatar
+                      profileImage={sharedOwner?.profileImage}
+                      nickname={sharedOwner?.nickname || trip.createdByName}
+                      size="sm"
+                      className="!size-8 text-base shrink-0"
+                    />
+                    <p className="truncate text-xs sm:text-sm font-bold text-[#18181B]">
+                      <span className="font-black text-[#148466]">
+                        {sharedOwner?.nickname || trip.createdByName}
+                      </span>
+                      님이 &apos;{cleanTitle}&apos;에 초대했어요
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={isJoining}
+                      onClick={handleJoinTrip}
+                      className="inline-flex items-center gap-1 rounded-xl bg-[#1A9E7A] px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-[#158063] disabled:opacity-50 transition cursor-pointer"
+                    >
+                      {isJoining ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <UserPlus className="size-3.5" />
+                      )}
+                      <span>참여하기</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsInviteBarDismissed(true)}
+                      aria-label="초대 배너 닫기"
+                      className="rounded-lg p-1.5 text-[#8A8A93] hover:bg-zinc-100 hover:text-[#18181B] transition cursor-pointer"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* 우측 컬럼: 장소 선택 시 같은 컨테이너 안에서 상세 [장소 정보 | 기록] 뷰로 부드럽게 슬라이드 전환 */}

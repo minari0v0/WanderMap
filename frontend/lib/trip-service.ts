@@ -16,6 +16,45 @@ export interface TripInvitePreviewResponse {
   ownerNickname: string
 }
 
+export interface SharedTripResponse {
+  trip: {
+    id: number
+    inviteCode: string
+    title: string
+    destination: string
+    startDate: string
+    endDate: string
+    status: string
+    ownerNickname: string
+    ownerProfileImage?: string | null
+    memberCount: number
+  }
+  itinerary: {
+    tripId: number
+    totalDays: number
+    memberCount: number
+    days: {
+      id: number
+      dayNumber: number
+      date: string
+      places: {
+        id: number
+        dayNumber: number
+        visitOrder: number
+        name: string
+        category: string
+        address: string
+        latitude?: number | null
+        longitude?: number | null
+        expectedVisitTime: string
+        status: string
+        votesUp: number
+        votesDown: number
+      }[]
+    }[]
+  }
+}
+
 export interface TripResponse {
   id: number
   inviteCode: string
@@ -246,6 +285,11 @@ export const tripService = {
 
   getTripInvitePreview: async (inviteCode: string): Promise<TripInvitePreviewResponse> => {
     const response = await apiClient.get<TripInvitePreviewResponse>(`/api/trips/invite/${encodeURIComponent(inviteCode)}`)
+    return response.data
+  },
+
+  getSharedTrip: async (inviteCode: string): Promise<SharedTripResponse> => {
+    const response = await apiClient.get<SharedTripResponse>(`/api/trips/shared/${encodeURIComponent(inviteCode)}`)
     return response.data
   },
 

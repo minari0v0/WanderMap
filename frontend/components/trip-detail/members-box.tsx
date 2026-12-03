@@ -189,9 +189,10 @@ export function MembersBox({
   const isGuestViewer = readOnly || currentUserRole === "GUEST"
   const numericTripId = Number(tripId)
 
-  // 실시간 접속자(Presence) 하트비트 등록 및 폴링 + 이탈 시 즉시 해제
+  // 실시간 접속자(Presence) 하트비트 등록 및 폴링 + 이탈 시 즉시 해제 (멤버 전용)
   useEffect(() => {
-    if (!Number.isFinite(numericTripId) || numericTripId <= 0) {
+    if (isGuestViewer || !Number.isFinite(numericTripId) || numericTripId <= 0) {
+      setPresence(null)
       return
     }
     let active = true
@@ -271,19 +272,13 @@ export function MembersBox({
         ]
       : []
 
-  const onlineGuestCount = presence
-    ? presence.guestCount
-    : isGuestViewer
-      ? 1
-      : 0
-
   const onlineUserIds = new Set(
     onlineLoggedInViewers
       .map((v) => Number(v.userId))
       .filter((id) => Number.isFinite(id) && id > 0)
   )
 
-  const totalOnlineCount = onlineLoggedInViewers.length + onlineGuestCount
+  const totalOnlineCount = onlineLoggedInViewers.length
 
   function handleCopyInviteLink(e?: React.MouseEvent) {
     if (e) e.stopPropagation()
@@ -337,29 +332,6 @@ export function MembersBox({
             </div>
           )
         })}
-
-        {/* 비로그인 손님이 실시간 접속 중일 때 G (또는 G2 등) 아이콘 + 초록 점 */}
-        {onlineGuestCount > 0 && (
-          <div className="relative group/guest">
-            <button
-              type="button"
-              onClick={() => setIsOpen((prev) => !prev)}
-              className="relative flex size-8 items-center justify-center rounded-full border border-dashed border-[#1A9E7A] bg-[#EDFAF4] text-[10px] font-black text-[#1A9E7A] ring-2 ring-white cursor-pointer"
-              aria-label={`손님 ${onlineGuestCount}명 열람 중`}
-            >
-              <span>{onlineGuestCount > 1 ? `G${onlineGuestCount}` : "G"}</span>
-              <span
-                className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-[#1A9E7A] ring-2 ring-white"
-                title="열람 중"
-              />
-            </button>
-            <div className="pointer-events-none invisible opacity-0 group-hover/guest:visible group-hover/guest:opacity-100 transition-all duration-150 absolute left-1/2 -translate-x-1/2 top-full mt-2 z-50 whitespace-nowrap rounded-xl bg-[#18181B] px-3 py-1.5 text-xs font-bold text-white shadow-lg">
-              {isGuestViewer && onlineGuestCount === 1
-                ? "손님 (나) · 열람 중"
-                : `손님 ${onlineGuestCount}명 · 열람 중`}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* 2. '공유' 드롭다운 토글 버튼 */}
@@ -389,89 +361,10 @@ export function MembersBox({
         {copied ? <Check className="size-4" /> : <Link2 className="size-4" />}
       </button>
 
-      {/* 4. 클릭 시 열리는 현재 접속자 & 함께하는 멤버 드롭다운 팝오버 */}
+      {/* 4. 클릭 시 열리는 함께하는 멤버 단일 리스트 팝오버 (접속 중 멤버 상단 정렬 + 초록 점 표시) */}
       {isOpen && (
-        <div className="absolute right-0 top-full mt-2.5 z-50 w-[320px] sm:w-[360px] rounded-2xl border border-[#E2E2DA] bg-white shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 text-[#18181B]">
-          {/* 섹션 1: 현재 보고 있는 사람 (실시간 Presence) */}
+        <div className="absolute right-0 top-full mt-2.5 z-50 w-[320px] sm:w-[350px] rounded-2xl border border-[#E2E2DA] bg-white shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 text-[#18181B]">
           <div className="flex items-center justify-between px-4 py-3 border-b border-[#E2E2DA] bg-[#FBFBF9]">
-            <div className="flex items-center gap-2">
-              <span className="size-2 rounded-full bg-[#1A9E7A] shrink-0" />
-              <span className="text-xs sm:text-sm font-extrabold text-[#18181B]">
-                현재 보고 있는 사람
-              </span>
-              <span className="rounded-lg bg-[#EDFAF4] px-2 py-0.5 text-xs font-extrabold text-[#1A9E7A]">
-                {totalOnlineCount}명
-              </span>
-            </div>
-          </div>
-
-          <div className="max-h-[170px] overflow-y-auto divide-y divide-[#E2E2DA]/60 px-2 py-1.5 border-b border-[#E2E2DA]">
-            {onlineLoggedInViewers.map((viewer) => {
-              const isMe =
-                Boolean(currentUser) && Number(viewer.userId) === currentUser?.id
-              const roleLabel =
-                viewer.role === "OWNER"
-                  ? "호스트"
-                  : viewer.role === "MEMBER"
-                    ? "동행 멤버"
-                    : "방문자"
-
-              return (
-                <div
-                  key={viewer.viewerKey}
-                  className="flex items-center justify-between gap-3 rounded-xl px-2.5 py-2 hover:bg-[#F8F8F6] transition"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="relative shrink-0">
-                      <MemberAvatarBadge
-                        profileImage={viewer.profileImage}
-                        nickname={viewer.nickname}
-                        size="sm"
-                      />
-                      <span className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-[#1A9E7A] ring-2 ring-white" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-extrabold text-[#18181B] truncate">
-                        {viewer.nickname}
-                        {isMe ? "(나)" : ""}
-                      </p>
-                      <p className="text-xs font-medium text-[#1A9E7A]">
-                        접속 중 · {roleLabel}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )
-            })}
-
-            {onlineGuestCount > 0 && (
-              <div className="flex items-center justify-between gap-3 rounded-xl px-2.5 py-2 hover:bg-[#F8F8F6] transition">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="relative flex size-9 shrink-0 items-center justify-center rounded-full border border-dashed border-[#1A9E7A] bg-[#EDFAF4] text-xs font-black text-[#1A9E7A]">
-                    <span>{onlineGuestCount > 1 ? `G${onlineGuestCount}` : "G"}</span>
-                    <span className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-[#1A9E7A] ring-2 ring-white" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-extrabold text-[#18181B]">
-                      손님{isGuestViewer && onlineGuestCount === 1 ? " (나)" : ""}
-                    </p>
-                    <p className="text-xs font-medium text-[#6B6B72]">
-                      {onlineGuestCount}명 열람 중
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {totalOnlineCount === 0 && (
-              <p className="py-3 text-center text-xs font-medium text-[#8A8A93]">
-                현재 접속 중인 사람이 없습니다
-              </p>
-            )}
-          </div>
-
-          {/* 섹션 2: 함께하는 멤버 (저장된 멤버 목록 — 접속 중인 멤버만 초록 점 표시) */}
-          <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#E2E2DA] bg-[#FBFBF9]">
             <div className="flex items-center gap-2">
               <span className="text-xs sm:text-sm font-extrabold text-[#18181B]">
                 함께하는 멤버
@@ -480,57 +373,76 @@ export function MembersBox({
                 {displayMembers.length}명
               </span>
             </div>
+            {totalOnlineCount > 0 && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#EDFAF4] px-2 py-0.5 text-[11px] font-extrabold text-[#1A9E7A]">
+                <span className="size-1.5 rounded-full bg-[#1A9E7A]" />
+                {totalOnlineCount}명 접속 중
+              </span>
+            )}
           </div>
 
-          <div className="max-h-[200px] overflow-y-auto divide-y divide-[#E2E2DA]/60 p-2">
-            {displayMembers.map((member) => {
-              const isMe =
-                Boolean(currentUser) &&
-                (Number(member.id) === currentUser?.id ||
-                  member.nickname === currentUser?.nickname)
-              const isOwner = member.role === "OWNER"
-              const isOnline = onlineUserIds.has(Number(member.id))
+          <div className="max-h-[260px] overflow-y-auto divide-y divide-[#E2E2DA]/60 p-2">
+            {[...displayMembers]
+              .sort((a, b) => {
+                const aOnline = onlineUserIds.has(Number(a.id)) ? 1 : 0
+                const bOnline = onlineUserIds.has(Number(b.id)) ? 1 : 0
+                if (aOnline !== bOnline) return bOnline - aOnline
+                const aOwner = a.role === "OWNER" ? 1 : 0
+                const bOwner = b.role === "OWNER" ? 1 : 0
+                return bOwner - aOwner
+              })
+              .map((member) => {
+                const isMe =
+                  Boolean(currentUser) &&
+                  (Number(member.id) === currentUser?.id ||
+                    member.nickname === currentUser?.nickname)
+                const isOwner = member.role === "OWNER"
+                const isOnline = onlineUserIds.has(Number(member.id))
 
-              return (
-                <div
-                  key={member.id}
-                  className="flex items-center justify-between gap-3 rounded-xl px-2.5 py-2.5 hover:bg-[#F8F8F6] transition"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="relative shrink-0">
-                      <MemberAvatarBadge
-                        profileImage={member.profileImage}
-                        nickname={member.nickname}
-                        size="sm"
-                      />
-                      {isOnline && (
-                        <span
-                          className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-[#1A9E7A] ring-2 ring-white"
-                          title="접속 중"
+                return (
+                  <div
+                    key={member.id}
+                    className="flex items-center justify-between gap-3 rounded-xl px-2.5 py-2.5 hover:bg-[#F8F8F6] transition"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="relative shrink-0">
+                        <MemberAvatarBadge
+                          profileImage={member.profileImage}
+                          nickname={member.nickname}
+                          size="sm"
                         />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-extrabold text-[#18181B] truncate">
-                          {member.nickname}
-                          {isMe ? "(나)" : ""}
-                        </span>
+                        {isOnline && (
+                          <span
+                            className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-[#1A9E7A] ring-2 ring-white"
+                            title="접속 중"
+                          />
+                        )}
                       </div>
-                      <p className="text-xs font-medium text-[#6B6B72] truncate">
-                        {member.email || (isOwner ? "여행 방 호스트" : "동행 멤버")}
-                      </p>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-sm font-extrabold text-[#18181B] truncate">
+                            {member.nickname}
+                            {isMe ? "(나)" : ""}
+                          </span>
+                        </div>
+                        <p
+                          className={`text-xs font-medium truncate ${
+                            isOnline ? "text-[#1A9E7A]" : "text-[#8A8A93]"
+                          }`}
+                        >
+                          {isOnline ? "접속 중" : isOwner ? "여행 방 호스트" : "동행 멤버"}
+                        </p>
+                      </div>
                     </div>
-                  </div>
 
-                  {isOwner && (
-                    <span className="shrink-0 rounded-lg bg-[#EDFAF4] border border-[#1A9E7A]/25 px-2.5 py-1 text-xs font-extrabold text-[#1A9E7A]">
-                      호스트
-                    </span>
-                  )}
-                </div>
-              )
-            })}
+                    {isOwner && (
+                      <span className="shrink-0 rounded-lg bg-[#EDFAF4] border border-[#1A9E7A]/25 px-2.5 py-1 text-xs font-extrabold text-[#1A9E7A]">
+                        호스트
+                      </span>
+                    )}
+                  </div>
+                )
+              })}
           </div>
 
           {/* 하단 링크 복사 바 */}

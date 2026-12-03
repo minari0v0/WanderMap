@@ -2,6 +2,7 @@ package com.wandermap.wandermap.domain.trip;
 
 import com.wandermap.wandermap.domain.auth.User;
 import com.wandermap.wandermap.domain.auth.UserRepository;
+import com.wandermap.wandermap.domain.itinerary.ItineraryService;
 import com.wandermap.wandermap.domain.itinerary.PlaceVoteStore;
 import com.wandermap.wandermap.global.exception.NotFoundException;
 import com.wandermap.wandermap.global.exception.UnauthorizedException;
@@ -23,6 +24,7 @@ public class TripService {
     private final UserRepository userRepository;
     private final TripInviteCacheStore tripInviteCacheStore;
     private final PlaceVoteStore placeVoteStore;
+    private final ItineraryService itineraryService;
 
     @Transactional
     public TripResponse createTrip(TripCreateRequest request) {
@@ -92,6 +94,31 @@ public class TripService {
         Trip trip = resolveTripByInviteCode(inviteCode);
         int memberCount = (int) tripMemberRepository.countByTripId(trip.getId());
         return TripInvitePreviewResponse.from(trip, memberCount);
+    }
+
+    @Transactional
+    public SharedTripResponse getSharedTrip(String inviteCode) {
+        Trip trip = resolveTripByInviteCode(inviteCode);
+        int memberCount = (int) Math.max(1L, tripMemberRepository.countByTripId(trip.getId()));
+        SharedTripResponse.SharedItinerary sharedItinerary = itineraryService.getSharedItinerary(trip);
+
+        SharedTripResponse.TripSummary summary = SharedTripResponse.TripSummary.builder()
+                .id(trip.getId())
+                .inviteCode(trip.getInviteCode())
+                .title(trip.getTitle())
+                .destination(trip.getDestination())
+                .startDate(trip.getStartDate())
+                .endDate(trip.getEndDate())
+                .status(trip.getStatus().name())
+                .ownerNickname(trip.getCreatedBy() != null ? trip.getCreatedBy().getNickname() : "여행가")
+                .ownerProfileImage(trip.getCreatedBy() != null ? trip.getCreatedBy().getProfileImage() : null)
+                .memberCount(memberCount)
+                .build();
+
+        return SharedTripResponse.builder()
+                .trip(summary)
+                .itinerary(sharedItinerary)
+                .build();
     }
 
     private Trip resolveTripByInviteCode(String inviteCode) {

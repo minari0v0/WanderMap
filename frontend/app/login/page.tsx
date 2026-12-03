@@ -40,7 +40,9 @@ function LoginContent() {
   const initialMode = searchParams.get("mode") === "signup" ? "signup" : "signin"
   const redirectParam = searchParams.get("redirect")
   const redirectTo =
-    redirectParam && redirectParam.startsWith("/") ? redirectParam : "/"
+    redirectParam && redirectParam.startsWith("/") && !redirectParam.startsWith("//")
+      ? redirectParam
+      : "/"
 
   const [isCheckingAuth, setIsCheckingAuth] = useState(true)
   const [mode, setMode] = useState<"signin" | "signup">(initialMode)

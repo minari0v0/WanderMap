@@ -40,6 +40,11 @@ public class TripController {
         return ResponseEntity.ok(response);
     }
 
+    @GetMapping("/shared/{inviteCode}")
+    public ResponseEntity<SharedTripResponse> getSharedTrip(@PathVariable String inviteCode) {
+        return ResponseEntity.ok(tripService.getSharedTrip(inviteCode));
+    }
+
     @GetMapping("/my")
     public ResponseEntity<java.util.List<TripResponse>> getMyTrips() {
         java.util.List<TripResponse> response = tripService.getMyTrips(SecurityUtils.getCurrentUserId());

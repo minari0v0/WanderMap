@@ -2,6 +2,7 @@ package com.wandermap.wandermap.domain.itinerary;
 
 import com.wandermap.wandermap.domain.auth.User;
 import com.wandermap.wandermap.domain.auth.UserRepository;
+import com.wandermap.wandermap.domain.trip.SharedTripResponse;
 import com.wandermap.wandermap.domain.trip.Trip;
 import com.wandermap.wandermap.domain.trip.TripAccessGuard;
 import com.wandermap.wandermap.domain.trip.TripMemberRepository;
@@ -64,6 +65,100 @@ public class ItineraryService {
         Trip trip = tripAccessGuard.requireMember(tripId, userId);
         List<ItineraryDay> days = ensureItineraryDays(trip);
         return buildItineraryResponse(trip, days, userId);
+    }
+
+    /**
+     * 공유 링크 열람(게스트/비멤버)용 일정 요약: 민감 정보(메모·사진·리뷰·투표자 이름)를 제외하고 장소·순서·시간·찬반 수만 반환
+     */
+    @Transactional
+    public SharedTripResponse.SharedItinerary getSharedItinerary(Trip trip) {
+        List<ItineraryDay> days = ensureItineraryDays(trip);
+        List<Long> dayIds = days.stream().map(ItineraryDay::getId).toList();
+        List<ItineraryPlace> allPlaces = dayIds.isEmpty()
+                ? Collections.emptyList()
+                : itineraryPlaceRepository.findByDayIdInOrderByVisitOrderAsc(dayIds);
+
+        List<Long> placeIds = allPlaces.stream().map(ItineraryPlace::getId).toList();
+        Map<Long, Map<Long, String>> votesByPlaceId = loadVotesForPlaces(placeIds);
+
+        int memberCount = (int) Math.max(1L, tripMemberRepository.countByTripId(trip.getId()));
+        int requiredVotes = memberCount <= 1 ? 1 : (int) Math.ceil(memberCount * (2.0 / 3.0));
+
+        Map<Long, List<ItineraryPlace>> placesByDayId = allPlaces.stream()
+                .collect(Collectors.groupingBy(p -> p.getDay().getId()));
+
+        List<SharedTripResponse.SharedDay> sharedDays = new ArrayList<>();
+        for (ItineraryDay day : days) {
+            List<ItineraryPlace> dayPlaces = new ArrayList<>(
+                    placesByDayId.getOrDefault(day.getId(), Collections.emptyList())
+            );
+            dayPlaces.sort(PLACE_TIME_COMPARATOR);
+
+            List<SharedTripResponse.SharedPlace> sharedPlaces = new ArrayList<>();
+            int idxOrder = 1;
+            for (ItineraryPlace ip : dayPlaces) {
+                Place p = ip.getPlace();
+                Map<Long, String> voteMap = votesByPlaceId.getOrDefault(ip.getId(), Collections.emptyMap());
+                int up = (int) voteMap.values().stream().filter(v -> "UP".equalsIgnoreCase(v)).count();
+                int down = (int) voteMap.values().stream().filter(v -> "DOWN".equalsIgnoreCase(v)).count();
+                String resolvedStatus = up >= requiredVotes ? "CONFIRMED" : "VOTING";
+
+                sharedPlaces.add(SharedTripResponse.SharedPlace.builder()
+                        .id(ip.getId())
+                        .dayNumber(day.getDayNumber())
+                        .visitOrder(idxOrder++)
+                        .name(p != null ? p.getName() : "장소")
+                        .category(p != null ? p.getCategory() : "관광 · 명소")
+                        .address(p != null ? p.getAddress() : "")
+                        .latitude(p != null ? p.getLatitude() : null)
+                        .longitude(p != null ? p.getLongitude() : null)
+                        .expectedVisitTime(ip.getExpectedVisitTime() != null ? ip.getExpectedVisitTime().format(TIME_FMT) : "14:00")
+                        .status(resolvedStatus)
+                        .votesUp(up)
+                        .votesDown(down)
+                        .build());
+            }
+
+            sharedDays.add(SharedTripResponse.SharedDay.builder()
+                    .id(day.getId())
+                    .dayNumber(day.getDayNumber())
+                    .date(day.getDate())
+                    .places(sharedPlaces)
+                    .build());
+        }
+
+        return SharedTripResponse.SharedItinerary.builder()
+                .tripId(trip.getId())
+                .totalDays(days.size())
+                .memberCount(memberCount)
+                .days(sharedDays)
+                .build();
+    }
+
+    private Map<Long, Map<Long, String>> loadVotesForPlaces(List<Long> itineraryPlaceIds) {
+        Map<Long, Map<Long, String>> votesByPlaceId = new LinkedHashMap<>(
+                placeVoteStore.getVotesBatchIfInitialized(itineraryPlaceIds)
+        );
+        List<Long> missingPlaceIds = itineraryPlaceIds.stream()
+                .filter(id -> !votesByPlaceId.containsKey(id))
+                .toList();
+
+        if (!missingPlaceIds.isEmpty()) {
+            List<PlaceVote> dbVotes = placeVoteRepository.findByItineraryPlaceIdIn(missingPlaceIds);
+            Map<Long, Map<Long, String>> toWarm = new LinkedHashMap<>();
+            for (Long missingId : missingPlaceIds) {
+                toWarm.put(missingId, new LinkedHashMap<>());
+            }
+            for (PlaceVote v : dbVotes) {
+                if (v.getItineraryPlace() != null && v.getUser() != null && v.getUser().getId() != null) {
+                    toWarm.computeIfAbsent(v.getItineraryPlace().getId(), k -> new LinkedHashMap<>())
+                            .put(v.getUser().getId(), v.getVoteType() != null ? v.getVoteType().toUpperCase() : "UP");
+                }
+            }
+            placeVoteStore.warmVotesBatch(toWarm);
+            votesByPlaceId.putAll(toWarm);
+        }
+        return votesByPlaceId;
     }
 
     @Transactional

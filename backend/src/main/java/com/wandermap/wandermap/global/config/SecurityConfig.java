@@ -59,7 +59,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/auth/oauth/*/authorize", "/api/auth/oauth/*/link-start", "/api/auth/oauth/*/callback", "/api/auth/oauth/pending/*", "/api/auth/oauth/random-nickname").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/oauth/exchange", "/api/auth/oauth/complete-signup").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/auth/check-nickname").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/trips/invite/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/trips/invite/**", "/api/trips/shared/**").permitAll()
                 .requestMatchers("/ws/**").permitAll()
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().permitAll()

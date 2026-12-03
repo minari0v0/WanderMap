@@ -195,6 +195,19 @@ class SecurityRegressionTest {
     }
 
     @Test
+    void sharedTripAllowsUnauthenticatedReadAndOmitsSensitiveFields() throws Exception {
+        mockMvc.perform(get("/api/trips/shared/{code}", ownerTrip.getInviteCode()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trip.title", is("도쿄 여행")))
+                .andExpect(jsonPath("$.trip.ownerNickname", is("방장유저")))
+                .andExpect(jsonPath("$.trip.members").doesNotExist())
+                .andExpect(jsonPath("$.itinerary.days[0].places[0].name", is("시부야 스카이")))
+                .andExpect(jsonPath("$.itinerary.days[0].places[0].memo").doesNotExist())
+                .andExpect(jsonPath("$.itinerary.days[0].places[0].voters").doesNotExist())
+                .andExpect(jsonPath("$.itinerary.days[0].places[0].photos").doesNotExist());
+    }
+
+    @Test
     void oauthCallbackWithoutNonceCookieRedirectsWithInvalidState() throws Exception {
         String state = oauthStateStore.createState(
                 new OAuthStateStore.OAuthStatePayload("GOOGLE", "LOGIN", null, "/", "expected-nonce-123")
