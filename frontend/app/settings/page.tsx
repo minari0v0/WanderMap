@@ -168,6 +168,8 @@ export default function SettingsPage() {
   // =========================================================================
   const [appSettings, setAppSettings] = useState<WanderMapAppSettings>(DEFAULT_APP_SETTINGS)
 
+  const linkHandledRef = useRef(false)
+
   // 초기 세션, 기기 정보, 서버 최신 프로필 로드
   useEffect(() => {
     setDeviceInfo(detectSessionDevice())
@@ -199,48 +201,50 @@ export default function SettingsPage() {
         setTrips(tripsRes.value)
       }
       setIsInitializing(false)
-    })
 
-    // OAuth 계정 연결 콜백 결과 처리 (로그인된 본인 브라우저에서 link-confirm 최종 확인)
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search)
-      const linkCode = params.get("linkCode")
-      const oauthError = params.get("oauthError")
-      if (linkCode) {
-        router.replace("/settings")
-        authService
-          .confirmSocialLink(linkCode)
-          .then(({ provider, user: updatedUser }) => {
-            setUser(updatedUser)
-            authService.setSession(updatedUser)
-            const label =
-              provider === "GOOGLE"
-                ? "구글"
-                : provider === "KAKAO"
-                  ? "카카오"
-                  : provider === "NAVER"
-                    ? "네이버"
-                    : provider
-            showToast(`${label} 계정이 성공적으로 연결되었습니다.`, "success")
-          })
-          .catch((err: any) => {
-            const msg =
-              err?.response?.data?.message ||
-              err?.response?.data?.error ||
-              "소셜 계정 연결 확인에 실패했습니다. 다시 시도해 주세요."
-            showToast(msg, "error")
-          })
-      } else if (oauthError) {
-        const errMsg =
-          oauthError === "ALREADY_LINKED"
-            ? "이미 다른 WanderMap 계정에 연결된 소셜 계정입니다."
-            : oauthError === "OAUTH_CANCELLED"
-              ? "소셜 계정 연결이 취소되었습니다."
-              : "소셜 계정 연결 중 오류가 발생했습니다. 다시 시도해 주세요."
-        showToast(errMsg, "error")
-        router.replace("/settings")
+      // getMe 이후 1회만 실행하여 Strict Mode 중복 호출 및 상태 덮어쓰기 방지
+      if (typeof window !== "undefined" && !linkHandledRef.current) {
+        const params = new URLSearchParams(window.location.search)
+        const linkCode = params.get("linkCode")
+        const oauthError = params.get("oauthError")
+        if (linkCode) {
+          linkHandledRef.current = true
+          router.replace("/settings")
+          authService
+            .confirmSocialLink(linkCode)
+            .then(({ provider, user: updatedUser }) => {
+              setUser(updatedUser)
+              authService.setSession(updatedUser)
+              const label =
+                provider === "GOOGLE"
+                  ? "구글"
+                  : provider === "KAKAO"
+                    ? "카카오"
+                    : provider === "NAVER"
+                      ? "네이버"
+                      : provider
+              showToast(`${label} 계정이 성공적으로 연결되었습니다.`, "success")
+            })
+            .catch((err: any) => {
+              const msg =
+                err?.response?.data?.message ||
+                err?.response?.data?.error ||
+                "소셜 계정 연결 확인에 실패했습니다. 다시 시도해 주세요."
+              showToast(msg, "error")
+            })
+        } else if (oauthError) {
+          linkHandledRef.current = true
+          const errMsg =
+            oauthError === "ALREADY_LINKED"
+              ? "이미 다른 WanderMap 계정에 연결된 소셜 계정입니다."
+              : oauthError === "OAUTH_CANCELLED"
+                ? "소셜 계정 연결이 취소되었습니다."
+                : "소셜 계정 연결 중 오류가 발생했습니다. 다시 시도해 주세요."
+          showToast(errMsg, "error")
+          router.replace("/settings")
+        }
       }
-    }
+    })
   }, [router])
 
   // 전역 유저 업데이트 이벤트 수신

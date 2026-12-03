@@ -146,6 +146,28 @@ export function TimePicker({
     }
   }, [isOpen])
 
+  // React onWheel은 passive 리스너라 preventDefault가 무시되므로 네이티브 non-passive 리스너로 직접 등록
+  useEffect(() => {
+    if (!isOpen) return
+    const lists = [hourListRef.current, minuteListRef.current].filter(
+      (el): el is HTMLDivElement => Boolean(el)
+    )
+    if (lists.length === 0) return
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      if (e.deltaY === 0) return
+      const target = e.currentTarget as HTMLDivElement
+      target.scrollTop +=
+        Math.sign(e.deltaY) * Math.min(32, Math.max(16, Math.abs(e.deltaY) * 0.28))
+    }
+
+    lists.forEach((el) => el.addEventListener("wheel", onWheel, { passive: false }))
+    return () => {
+      lists.forEach((el) => el.removeEventListener("wheel", onWheel))
+    }
+  }, [isOpen])
+
   const previewTime24 = to24HourString(period, hour12, minute)
 
   async function handleConfirm(targetTime?: string) {
@@ -154,13 +176,6 @@ export function TimePicker({
     if (finalTime !== value) {
       await onChange(finalTime)
     }
-  }
-
-  function handleGentleWheel(e: React.WheelEvent<HTMLDivElement>) {
-    e.preventDefault()
-    if (e.deltaY === 0) return
-    const delta = Math.sign(e.deltaY) * Math.min(32, Math.max(16, Math.abs(e.deltaY) * 0.28))
-    e.currentTarget.scrollTop += delta
   }
 
   const alignClass =
@@ -248,7 +263,6 @@ export function TimePicker({
               <span className="text-[11px] font-bold text-[#8A8A93] text-center">시</span>
               <div
                 ref={hourListRef}
-                onWheel={handleGentleWheel}
                 className="relative h-[136px] overflow-y-auto overscroll-contain pr-0.5 space-y-1 custom-scrollbar"
               >
                 {HOURS_12.map((h) => {
@@ -279,7 +293,6 @@ export function TimePicker({
               <span className="text-[11px] font-bold text-[#8A8A93] text-center">분</span>
               <div
                 ref={minuteListRef}
-                onWheel={handleGentleWheel}
                 className="relative h-[136px] overflow-y-auto overscroll-contain pr-0.5 space-y-1 custom-scrollbar"
               >
                 {MINUTES_5.map((m) => {

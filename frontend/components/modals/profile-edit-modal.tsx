@@ -170,6 +170,21 @@ export function ProfileEditModal({
     ctx.drawImage(imageObj, drawX, drawY, drawW, drawH)
   }, [imageObj, zoom, offset, activeTab])
 
+  // 캔버스 휠 줌: React onWheel은 passive이므로 네이티브 non-passive 리스너로 등록해 배경 모달 동시 스크롤 차단
+  useEffect(() => {
+    if (!isOpen || activeTab !== "custom" || !imageObj) return
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const zoomStep = minZoom * 0.15
+      const delta = e.deltaY < 0 ? zoomStep : -zoomStep
+      setZoom((prev) => Math.min(Math.max(prev + delta, minZoom), minZoom * 6))
+    }
+    canvas.addEventListener("wheel", onWheel, { passive: false })
+    return () => canvas.removeEventListener("wheel", onWheel)
+  }, [isOpen, activeTab, imageObj, minZoom])
+
   if (!isOpen || !user) return null
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -213,13 +228,6 @@ export function ProfileEditModal({
   }
 
   const handleTouchEnd = () => setIsDragging(false)
-
-  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    e.preventDefault()
-    const zoomStep = minZoom * 0.15
-    const delta = e.deltaY < 0 ? zoomStep : -zoomStep
-    setZoom((prev) => Math.min(Math.max(prev + delta, minZoom), minZoom * 6))
-  }
 
   const handleCheckNickname = async () => {
     const trimmed = editNickname.trim()
@@ -547,7 +555,6 @@ export function ProfileEditModal({
                       onTouchStart={handleTouchStart}
                       onTouchMove={handleTouchMove}
                       onTouchEnd={handleTouchEnd}
-                      onWheel={handleWheel}
                       className="w-full h-full cursor-move touch-none"
                     />
                   </div>

@@ -27,20 +27,23 @@ const WANDER_MAP_STYLES = [
   { featureType: "administrative", elementType: "geometry.stroke", stylers: [{ color: "#D6D4CC" }] },
 ]
 
-// 무채색 지도 위에서 깔끔한 원형 배지 핀 (WanderMap 메인 에메랄드 + 순백 테두리 + 부드러운 그림자)
+// 무채색 지도 위에서 선택 핀(채워진 에메랄드)과 비활성 핀(흰 바탕 + 에메랄드 테두리/숫자)이 한눈에 구분되도록 구성
 function buildPinMarkerIcon(order: number, isActive: boolean) {
-  const size = isActive ? 46 : 38
-  const fill = isActive ? "%23148466" : "%231A9E7A"
+  const size = isActive ? 46 : 36
+  const fill = isActive ? "%231A9E7A" : "%23FFFFFF"
+  const stroke = isActive ? "%23FFFFFF" : "%231A9E7A"
+  const strokeWidth = isActive ? "3" : "2.8"
+  const textColor = isActive ? "%23FFFFFF" : "%23148466"
   const fontSize = isActive ? 16 : 13.5
   const r = isActive ? 17 : 14.5
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}' viewBox='0 0 44 44'>
     <defs>
       <filter id='s' x='-30%' y='-30%' width='160%' height='160%'>
-        <feDropShadow dx='0' dy='2' stdDeviation='2.4' flood-color='%23000000' flood-opacity='0.26'/>
+        <feDropShadow dx='0' dy='2' stdDeviation='2.4' flood-color='%23000000' flood-opacity='0.24'/>
       </filter>
     </defs>
-    <circle filter='url(%23s)' cx='22' cy='22' r='${r}' fill='${fill}' stroke='%23FFFFFF' stroke-width='3'/>
-    <text x='22' y='22.5' dominant-baseline='central' text-anchor='middle' fill='%23FFFFFF' font-family='sans-serif' font-size='${fontSize}' font-weight='800'>${order}</text>
+    <circle filter='url(%23s)' cx='22' cy='22' r='${r}' fill='${fill}' stroke='${stroke}' stroke-width='${strokeWidth}'/>
+    <text x='22' y='22.5' dominant-baseline='central' text-anchor='middle' fill='${textColor}' font-family='sans-serif' font-size='${fontSize}' font-weight='900'>${order}</text>
   </svg>`
   return {
     url: `data:image/svg+xml;charset=UTF-8,${svg.replace(/\s+/g, " ").trim()}`,
@@ -165,6 +168,11 @@ export function MapView({
   const markersRef = useRef<any[]>([])
   const polylinesRef = useRef<any[]>([])
   const previewMarkerRef = useRef<any>(null)
+  const onSelectRef = useRef(onSelect)
+
+  useEffect(() => {
+    onSelectRef.current = onSelect
+  }, [onSelect])
 
   const [mapMode, setMapMode] = useState<"loading" | "google" | "fallback">(
     apiKey ? "loading" : "fallback"
@@ -386,7 +394,7 @@ export function MapView({
             anchor: new gmaps.Point(pin.size / 2, pin.size / 2),
           },
         })
-        marker.addListener("click", () => onSelect(p.id))
+        marker.addListener("click", () => onSelectRef.current(p.id))
         markersRef.current.push(marker)
 
         if (shouldAnimate && prevPos) {
@@ -618,7 +626,7 @@ export function MapView({
         window.clearInterval(animTimer)
       }
     }
-  }, [mapMode, geoPlaces, activeId, onSelect, previewPlace, activeGeoSegmentIndex, mapZoom])
+  }, [mapMode, geoPlaces, activeId, previewPlace, activeGeoSegmentIndex, mapZoom])
 
   // 3. 검색 미리보기 핀 표시
   useEffect(() => {
