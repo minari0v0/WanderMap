@@ -778,20 +778,17 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
           {/* 우측 상단 컨트롤: 멤버(공유+취향설문) / 로그인 비멤버(참여하기) / 비로그인 게스트(로그인) */}
           <div className="flex items-center gap-2.5 shrink-0">
             {isMember && !readOnly && (
-              <>
-                <MembersBox
-                  tripId={trip.id}
-                  inviteCode={trip.inviteCode}
-                  createdById={trip.createdById}
-                  createdByName={trip.createdByName}
-                  readOnly={isGuest}
-                  currentUser={currentUser}
-                  currentUserRole={currentUserRole}
-                  members={trip.members}
-                  onCopySuccess={(msg) => showToast(msg, "success")}
-                />
-                <div className="h-6 w-px bg-[#E2E2DA] hidden sm:block" />
-              </>
+              <MembersBox
+                tripId={trip.id}
+                inviteCode={trip.inviteCode}
+                createdById={trip.createdById}
+                createdByName={trip.createdByName}
+                readOnly={isGuest}
+                currentUser={currentUser}
+                currentUserRole={currentUserRole}
+                members={trip.members}
+                onCopySuccess={(msg) => showToast(msg, "success")}
+              />
             )}
 
             {isUnauthenticatedGuest ? (
@@ -822,17 +819,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
                 )}
                 <span>이 여행에 참여하기</span>
               </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => router.push(`/trips/${trip.inviteCode || tripId}/preferences`)}
-                className="flex items-center gap-2 rounded-xl border border-[#E2E2DA] hover:border-[#1A9E7A] bg-white px-3.5 py-2 text-xs sm:text-sm font-extrabold text-[#18181B] hover:text-[#1A9E7A] transition shadow-2xs cursor-pointer"
-              >
-                <FileText className="size-4 text-[#1A9E7A]" />
-                <span className="hidden md:inline">동행자 취향 설문</span>
-                <span className="md:hidden">취향 설문</span>
-              </button>
-            )}
+            ) : null}
           </div>
         </header>
 

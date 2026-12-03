@@ -55,6 +55,42 @@ export interface PasswordChangePayload {
   newPasswordConfirm?: string
 }
 
+export interface UserTravelPreference {
+  travelPace: "RELAXED" | "BALANCED" | "PACKED" | string
+  foodCategories: string[]
+  activityTypes: string[]
+  excludedKeywords?: string | null
+  summaryNote?: string | null
+  updatedAt?: string | null
+}
+
+export interface UserTravelPreferencePayload {
+  travelPace: "RELAXED" | "BALANCED" | "PACKED"
+  foodCategories: string[]
+  activityTypes: string[]
+  excludedKeywords?: string
+  summaryNote?: string
+}
+
+export function isSyntheticSocialEmail(email?: string | null): boolean {
+  return Boolean(email && email.trim().toLowerCase().endsWith("@social.wandermap.local"))
+}
+
+export function getDisplayAccountLabel(
+  user?: { email?: string | null; provider?: string | null } | null
+): string {
+  if (!user) return ""
+  const email = (user.email || "").trim()
+  if (email && !isSyntheticSocialEmail(email)) {
+    return email
+  }
+  const provider = (user.provider || "").toUpperCase()
+  if (provider === "KAKAO" || email.startsWith("kakao_")) return "카카오 계정"
+  if (provider === "NAVER" || email.startsWith("naver_")) return "네이버 계정"
+  if (provider === "GOOGLE" || email.startsWith("google_")) return "Google 계정"
+  return "소셜 연동 계정"
+}
+
 export const DEFAULT_PROFILE_IMAGE = "emoji:😺?bg=sage"
 
 const PRESET_EMOJIS = [
@@ -360,6 +396,19 @@ export const authService = {
   setAuthSession: (auth: AuthTokenResponse) => {
     authService.setTokens(auth.accessToken, auth.refreshToken)
     authService.setSession(auth.user)
+  },
+
+  getMyTravelPreference: async (): Promise<UserTravelPreference | null> => {
+    const res = await apiClient.get<UserTravelPreference>("/api/users/me/preference")
+    if (res.status === 204 || !res.data) return null
+    return res.data
+  },
+
+  upsertMyTravelPreference: async (
+    payload: UserTravelPreferencePayload
+  ): Promise<UserTravelPreference> => {
+    const res = await apiClient.put<UserTravelPreference>("/api/users/me/preference", payload)
+    return res.data
   },
 
   setSession: (user: UserResponse) => {

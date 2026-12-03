@@ -7,6 +7,7 @@ import com.wandermap.wandermap.domain.itinerary.ItineraryPlace;
 import com.wandermap.wandermap.domain.itinerary.ItineraryPlaceRepository;
 import com.wandermap.wandermap.domain.itinerary.PlaceVoteRepository;
 import com.wandermap.wandermap.domain.preference.PreferenceRepository;
+import com.wandermap.wandermap.domain.preference.UserTravelPreferenceRepository;
 import com.wandermap.wandermap.domain.trip.Trip;
 import com.wandermap.wandermap.domain.trip.TripInviteCacheStore;
 import com.wandermap.wandermap.domain.trip.TripMember;
@@ -37,6 +38,7 @@ public class AuthService {
     private final TripRepository tripRepository;
     private final TripMemberRepository tripMemberRepository;
     private final PreferenceRepository preferenceRepository;
+    private final UserTravelPreferenceRepository userTravelPreferenceRepository;
     private final ItineraryDayRepository itineraryDayRepository;
     private final ItineraryPlaceRepository itineraryPlaceRepository;
     private final PlaceVoteRepository placeVoteRepository;
@@ -358,6 +360,7 @@ public class AuthService {
         // 1. 유저가 제출한 투표, 선호도 설문, 지출 내역 참조 및 참여한 여정 멤버십 정리
         placeVoteRepository.deleteByUserId(userId);
         preferenceRepository.deleteByUserId(userId);
+        userTravelPreferenceRepository.deleteByUserId(userId);
         tripExpenseRepository.clearPayerUserByUserId(userId);
         tripExpenseRepository.clearCreatedByByUserId(userId);
         tripMemberRepository.deleteByUser(user);

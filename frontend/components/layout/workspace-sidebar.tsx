@@ -23,6 +23,7 @@ import {
 } from "lucide-react"
 import {
   authService,
+  getDisplayAccountLabel,
   type UserResponse,
 } from "@/lib/auth-service"
 import { UserAvatar } from "@/components/ui/user-avatar"
@@ -586,7 +587,9 @@ export function WorkspaceSidebar({
                       {user.nickname}
                     </span>
                   </div>
-                  <p className="truncate text-xs font-medium text-[#8A8A93]">{user.email}</p>
+                  <p className="truncate text-xs font-medium text-[#8A8A93]">
+                    {getDisplayAccountLabel(user)}
+                  </p>
                 </div>
               </div>
 

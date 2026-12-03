@@ -1,9 +1,11 @@
 "use client"
 
 import React, { useState, useRef, useEffect } from "react"
-import { Users, Link2, Check } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { Users, Link2, Check, ChevronDown, ArrowRight, Edit3 } from "lucide-react"
 import { UserAvatar } from "@/components/ui/user-avatar"
-import type { UserResponse } from "@/lib/auth-service"
+import { TravelPreferenceChips } from "@/components/preference/travel-preference-ui"
+import type { UserResponse, UserTravelPreference } from "@/lib/auth-service"
 import { tripService, type TripPresenceResponse } from "@/lib/trip-service"
 
 export interface Member {
@@ -12,6 +14,7 @@ export interface Member {
   email?: string | null
   profileImage?: string | null
   role: "OWNER" | "MEMBER" | "GUEST"
+  travelPreference?: UserTravelPreference | null
 }
 
 export interface MembersBoxProps {
@@ -96,7 +99,9 @@ export function MembersBox({
   members = [],
   onCopySuccess,
 }: MembersBoxProps) {
+  const router = useRouter()
   const [isOpen, setIsOpen] = useState(false)
+  const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [presence, setPresence] = useState<TripPresenceResponse | null>(null)
   const [sharePathSegment, setSharePathSegment] = useState<string>(() => {
@@ -139,11 +144,13 @@ export function MembersBox({
     function handleClickOutside(e: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setIsOpen(false)
+        setSelectedMemberId(null)
       }
     }
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         setIsOpen(false)
+        setSelectedMemberId(null)
       }
     }
     if (isOpen) {
@@ -306,7 +313,16 @@ export function MembersBox({
             <div key={viewer.viewerKey} className="relative group/avatar">
               <button
                 type="button"
-                onClick={() => setIsOpen((prev) => !prev)}
+                onClick={() => {
+                  const targetKey = viewer.userId != null ? String(viewer.userId) : null
+                  if (isOpen && selectedMemberId === targetKey) {
+                    setIsOpen(false)
+                    setSelectedMemberId(null)
+                  } else {
+                    setSelectedMemberId(targetKey)
+                    setIsOpen(true)
+                  }
+                }}
                 className="relative flex items-center justify-center rounded-full transition-transform hover:scale-105 hover:z-20 focus:outline-none cursor-pointer"
                 aria-label={`${viewer.nickname} 프로필`}
               >
@@ -381,7 +397,7 @@ export function MembersBox({
             )}
           </div>
 
-          <div className="max-h-[260px] overflow-y-auto divide-y divide-[#E2E2DA]/60 p-2">
+          <div className="max-h-[340px] overflow-y-auto divide-y divide-[#E2E2DA]/60 p-2">
             {[...displayMembers]
               .sort((a, b) => {
                 const aOnline = onlineUserIds.has(Number(a.id)) ? 1 : 0
@@ -392,53 +408,117 @@ export function MembersBox({
                 return bOwner - aOwner
               })
               .map((member) => {
+                const memberKey = String(member.id)
                 const isMe =
                   Boolean(currentUser) &&
                   (Number(member.id) === currentUser?.id ||
                     member.nickname === currentUser?.nickname)
                 const isOwner = member.role === "OWNER"
                 const isOnline = onlineUserIds.has(Number(member.id))
+                const isExpanded = selectedMemberId === memberKey
+                const pref = member.travelPreference
 
                 return (
-                  <div
-                    key={member.id}
-                    className="flex items-center justify-between gap-3 rounded-xl px-2.5 py-2.5 hover:bg-[#F8F8F6] transition"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="relative shrink-0">
-                        <MemberAvatarBadge
-                          profileImage={member.profileImage}
-                          nickname={member.nickname}
-                          size="sm"
-                        />
-                        {isOnline && (
-                          <span
-                            className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-[#1A9E7A] ring-2 ring-white"
-                            title="접속 중"
+                  <div key={member.id} className="py-0.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedMemberId((prev) => (prev === memberKey ? null : memberKey))
+                      }
+                      className={`w-full flex items-center justify-between gap-3 rounded-xl px-2.5 py-2.5 text-left transition cursor-pointer ${
+                        isExpanded ? "bg-[#F7FAF8]" : "hover:bg-[#F8F8F6]"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="relative shrink-0">
+                          <MemberAvatarBadge
+                            profileImage={member.profileImage}
+                            nickname={member.nickname}
+                            size="sm"
                           />
+                          {isOnline && (
+                            <span
+                              className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-[#1A9E7A] ring-2 ring-white"
+                              title="접속 중"
+                            />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-sm font-extrabold text-[#18181B] truncate">
+                              {member.nickname}
+                              {isMe ? "(나)" : ""}
+                            </span>
+                          </div>
+                          <p
+                            className={`text-xs font-medium truncate ${
+                              isOnline ? "text-[#1A9E7A]" : "text-[#8A8A93]"
+                            }`}
+                          >
+                            {isOnline ? "접속 중" : isOwner ? "여행 방 호스트" : "동행 멤버"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isOwner && (
+                          <span className="rounded-lg bg-[#EDFAF4] border border-[#1A9E7A]/25 px-2 py-0.5 text-[11px] font-extrabold text-[#1A9E7A]">
+                            호스트
+                          </span>
+                        )}
+                        <ChevronDown
+                          className={`size-4 text-[#8A8A93] transition-transform ${
+                            isExpanded ? "rotate-180 text-[#1A9E7A]" : ""
+                          }`}
+                        />
+                      </div>
+                    </button>
+
+                    {/* 멤버 클릭 시 펼쳐지는 미니 프로필 (여행 취향) */}
+                    {isExpanded && (
+                      <div className="mx-2 mb-2 mt-1 rounded-2xl border border-[#E2E2DA] bg-[#FBFBF9] p-3 animate-in fade-in slide-in-from-top-1 duration-150">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-[11px] font-extrabold text-[#6B6B72]">
+                            여행 취향
+                          </span>
+                          {isMe && pref && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsOpen(false)
+                                router.push("/mypage?openPreference=1")
+                              }}
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1A9E7A] hover:underline cursor-pointer"
+                            >
+                              <Edit3 className="size-3" />
+                              <span>수정</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {pref ? (
+                          <TravelPreferenceChips preference={pref} compact />
+                        ) : (
+                          <div className="space-y-2">
+                            <p className="text-xs font-medium text-[#8A8A93]">
+                              아직 여행 취향을 등록하지 않았어요.
+                            </p>
+                            {isMe && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsOpen(false)
+                                  router.push("/mypage?openPreference=1")
+                                }}
+                                className="inline-flex items-center gap-1 rounded-xl bg-[#1A9E7A] hover:bg-[#158063] px-3 py-1.5 text-[11px] font-extrabold text-white transition cursor-pointer"
+                              >
+                                <span>내 취향 등록하기</span>
+                                <ArrowRight className="size-3" />
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-sm font-extrabold text-[#18181B] truncate">
-                            {member.nickname}
-                            {isMe ? "(나)" : ""}
-                          </span>
-                        </div>
-                        <p
-                          className={`text-xs font-medium truncate ${
-                            isOnline ? "text-[#1A9E7A]" : "text-[#8A8A93]"
-                          }`}
-                        >
-                          {isOnline ? "접속 중" : isOwner ? "여행 방 호스트" : "동행 멤버"}
-                        </p>
-                      </div>
-                    </div>
-
-                    {isOwner && (
-                      <span className="shrink-0 rounded-lg bg-[#EDFAF4] border border-[#1A9E7A]/25 px-2.5 py-1 text-xs font-extrabold text-[#1A9E7A]">
-                        호스트
-                      </span>
                     )}
                   </div>
                 )

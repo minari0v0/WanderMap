@@ -33,7 +33,17 @@ import {
 import { UserAvatar } from "@/components/ui/user-avatar"
 import { ProfileEditModal } from "@/components/modals/profile-edit-modal"
 import { MyJourneysView } from "@/components/trips/my-journeys-view"
-import { authService, type UserResponse } from "@/lib/auth-service"
+import {
+  TravelPreferenceChips,
+  TravelPreferenceModal,
+} from "@/components/preference/travel-preference-ui"
+import {
+  authService,
+  getDisplayAccountLabel,
+  isSyntheticSocialEmail,
+  type UserResponse,
+  type UserTravelPreference,
+} from "@/lib/auth-service"
 import { tripService, type TripResponse } from "@/lib/trip-service"
 import { showToast, showConfirm } from "@/components/ui/system-alert"
 
@@ -123,6 +133,8 @@ export default function SettingsPage() {
 
   const [user, setUser] = useState<UserResponse | null>(() => authService.getSession())
   const [trips, setTrips] = useState<TripResponse[]>([])
+  const [travelPreference, setTravelPreference] = useState<UserTravelPreference | null>(null)
+  const [isPreferenceModalOpen, setIsPreferenceModalOpen] = useState(false)
   const [isInitializing, setIsInitializing] = useState(true)
   const [deviceInfo, setDeviceInfo] = useState<SessionDeviceInfo>({
     deviceType: "PC",
@@ -192,7 +204,8 @@ export default function SettingsPage() {
     Promise.allSettled([
       authService.getMe(session.id),
       tripService.getMyTrips(session.id),
-    ]).then(([userRes, tripsRes]) => {
+      authService.getMyTravelPreference(),
+    ]).then(([userRes, tripsRes, prefRes]) => {
       if (userRes.status === "fulfilled" && userRes.value) {
         setUser(userRes.value)
         authService.setSession(userRes.value)
@@ -200,7 +213,17 @@ export default function SettingsPage() {
       if (tripsRes.status === "fulfilled" && Array.isArray(tripsRes.value)) {
         setTrips(tripsRes.value)
       }
+      if (prefRes.status === "fulfilled") {
+        setTravelPreference(prefRes.value)
+      }
       setIsInitializing(false)
+
+      if (typeof window !== "undefined") {
+        const initParams = new URLSearchParams(window.location.search)
+        if (initParams.get("openPreference") === "1") {
+          setIsPreferenceModalOpen(true)
+        }
+      }
 
       // getMe 이후 1회만 실행하여 Strict Mode 중복 호출 및 상태 덮어쓰기 방지
       if (typeof window !== "undefined" && !linkHandledRef.current) {
@@ -713,7 +736,9 @@ export default function SettingsPage() {
                     <h2 className="text-base font-extrabold text-[#18181B] truncate mb-0.5">
                       {user.nickname}
                     </h2>
-                    <p className="text-xs font-semibold text-[#6B6B72] truncate">{user.email}</p>
+                    <p className="text-xs font-semibold text-[#6B6B72] truncate">
+                      {getDisplayAccountLabel(user)}
+                    </p>
                   </div>
                 </div>
                 <button
@@ -793,7 +818,7 @@ export default function SettingsPage() {
                     {user.nickname}
                   </h2>
                   <p className="text-sm font-semibold text-[#6B6B72] mt-1 break-all">
-                    {user.email}
+                    {getDisplayAccountLabel(user)}
                   </p>
                 </div>
               </div>
@@ -902,6 +927,68 @@ export default function SettingsPage() {
                    ------------------------------------------------------------- */}
                 {activeTab === "account" && (
                   <div className="w-full flex flex-col gap-6 animate-in fade-in duration-150">
+                    {/* 0. 나의 여행 취향 카드 (미등록 시 강조, 등록 시 클릭하여 즉시 수정) */}
+                    {!travelPreference ? (
+                      <div className="rounded-[28px] border border-[#1A9E7A]/40 bg-gradient-to-r from-[#EDFAF4] via-[#F4FCF8] to-white p-6 lg:p-7 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-start gap-3.5 min-w-0">
+                          <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#1A9E7A] text-white shadow-sm shadow-[#1A9E7A]/25">
+                            <Compass className="size-5" />
+                          </span>
+                          <div className="min-w-0">
+                            <h3 className="font-extrabold text-base sm:text-lg text-[#18181B]">
+                              나의 여행 취향을 등록해 보세요!
+                            </h3>
+                            <p className="text-xs sm:text-sm text-[#52525B] mt-0.5 leading-relaxed">
+                              계정당 한 번만 등록해 두면 여행 방의 동행자들이 내 프로필에서 취향을 바로 확인할 수 있어요.
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsPreferenceModalOpen(true)}
+                          className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#1A9E7A] hover:bg-[#158063] px-5 py-3 text-sm font-extrabold text-white shadow-sm transition cursor-pointer"
+                        >
+                          <span>취향 등록하기</span>
+                          <ChevronRight className="size-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setIsPreferenceModalOpen(true)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault()
+                            setIsPreferenceModalOpen(true)
+                          }
+                        }}
+                        className="group bg-white rounded-[28px] p-6 lg:p-7 border border-[#E2E2DA] hover:border-[#1A9E7A]/60 shadow-xs transition cursor-pointer flex flex-col gap-4"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2.5">
+                            <span className="flex size-9 items-center justify-center rounded-xl bg-[#EDFAF4] text-[#1A9E7A]">
+                              <Compass className="size-4.5" />
+                            </span>
+                            <div>
+                              <h3 className="font-extrabold text-base text-[#18181B]">
+                                나의 여행 취향
+                              </h3>
+                              <p className="text-xs font-medium text-[#6B6B72]">
+                                카드를 누르면 언제든 수정할 수 있어요
+                              </p>
+                            </div>
+                          </div>
+                          <span className="inline-flex items-center gap-1 rounded-xl bg-[#F7F7F2] group-hover:bg-[#EDFAF4] px-3 py-1.5 text-xs font-bold text-[#52525B] group-hover:text-[#1A9E7A] transition">
+                            <Edit3 className="size-3.5" />
+                            <span>수정</span>
+                          </span>
+                        </div>
+
+                        <TravelPreferenceChips preference={travelPreference} />
+                      </div>
+                    )}
+
                     {/* 1. 계정 기본 정보 & 프로필 요약 카드 */}
                     <div className="bg-white rounded-[28px] p-6 lg:p-8 border border-[#E2E2DA] shadow-xs flex flex-col gap-5">
                       <div className="flex items-center justify-between">
@@ -924,9 +1011,11 @@ export default function SettingsPage() {
                       {/* 이메일 주소 */}
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-4 px-5 bg-[#F7F7F2] rounded-2xl border border-[#E2E2DA]">
                         <div>
-                          <p className="text-xs font-bold text-[#8A8A93] mb-1">이메일 주소</p>
+                          <p className="text-xs font-bold text-[#8A8A93] mb-1">
+                            {isSyntheticSocialEmail(user.email) ? "로그인 계정" : "이메일 주소"}
+                          </p>
                           <p className="text-[15px] font-extrabold text-[#18181B] break-all">
-                            {user.email}
+                            {getDisplayAccountLabel(user)}
                           </p>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
@@ -1875,6 +1964,12 @@ export default function SettingsPage() {
           </div>
         </div>
       )}
+      <TravelPreferenceModal
+        isOpen={isPreferenceModalOpen}
+        initialValue={travelPreference}
+        onClose={() => setIsPreferenceModalOpen(false)}
+        onSaved={(saved) => setTravelPreference(saved)}
+      />
     </>
   )
 }

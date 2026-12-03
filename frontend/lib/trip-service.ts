@@ -1,10 +1,12 @@
 import { apiClient } from "./api-client"
+import type { UserTravelPreference } from "./auth-service"
 
 export interface TripMemberItem {
   id: number
   nickname: string
   profileImage?: string | null
   role: "OWNER" | "MEMBER" | "GUEST"
+  travelPreference?: UserTravelPreference | null
 }
 
 export interface TripInvitePreviewResponse {

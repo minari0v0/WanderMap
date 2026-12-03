@@ -1,11 +1,13 @@
 package com.wandermap.wandermap.domain.trip;
 
+import com.wandermap.wandermap.domain.preference.UserTravelPreferenceResponse;
 import lombok.Builder;
 import lombok.Getter;
 
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 @Getter
 public class TripResponse {
@@ -27,6 +29,7 @@ public class TripResponse {
         private final String nickname;
         private final String profileImage;
         private final String role;
+        private final UserTravelPreferenceResponse travelPreference;
     }
 
     @Builder
@@ -50,6 +53,17 @@ public class TripResponse {
     }
 
     public static TripResponse from(Trip trip, List<TripMember> tripMembers) {
+        return from(trip, tripMembers, Collections.emptyMap());
+    }
+
+    public static TripResponse from(
+            Trip trip,
+            List<TripMember> tripMembers,
+            Map<Long, UserTravelPreferenceResponse> preferencesByUserId
+    ) {
+        Map<Long, UserTravelPreferenceResponse> safePrefs =
+                preferencesByUserId != null ? preferencesByUserId : Collections.emptyMap();
+
         List<MemberDto> memberDtos = tripMembers == null
                 ? Collections.emptyList()
                 : tripMembers.stream()
@@ -59,6 +73,7 @@ public class TripResponse {
                                 .nickname(tm.getUser().getNickname())
                                 .profileImage(tm.getUser().getProfileImage())
                                 .role(tm.getRole() != null ? tm.getRole().name() : "MEMBER")
+                                .travelPreference(safePrefs.get(tm.getUser().getId()))
                                 .build())
                         .toList();
 
@@ -68,6 +83,7 @@ public class TripResponse {
                     .nickname(trip.getCreatedBy().getNickname())
                     .profileImage(trip.getCreatedBy().getProfileImage())
                     .role("OWNER")
+                    .travelPreference(safePrefs.get(trip.getCreatedBy().getId()))
                     .build());
         }
 

@@ -3,6 +3,8 @@ package com.wandermap.wandermap.domain.trip;
 import com.wandermap.wandermap.domain.auth.User;
 import com.wandermap.wandermap.domain.auth.UserRepository;
 import com.wandermap.wandermap.domain.itinerary.ItineraryService;
+import com.wandermap.wandermap.domain.preference.UserTravelPreferenceResponse;
+import com.wandermap.wandermap.domain.preference.UserTravelPreferenceService;
 import com.wandermap.wandermap.global.exception.NotFoundException;
 import com.wandermap.wandermap.global.exception.UnauthorizedException;
 import lombok.RequiredArgsConstructor;
@@ -10,6 +12,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 @Service
@@ -23,6 +27,7 @@ public class TripService {
     private final UserRepository userRepository;
     private final TripInviteCacheStore tripInviteCacheStore;
     private final ItineraryService itineraryService;
+    private final UserTravelPreferenceService userTravelPreferenceService;
 
     @Transactional
     public TripResponse createTrip(TripCreateRequest request) {
@@ -48,7 +53,7 @@ public class TripService {
 
         tripInviteCacheStore.cache(savedTrip.getInviteCode(), savedTrip.getId());
 
-        return TripResponse.from(savedTrip, List.of(ownerMember));
+        return toTripResponseWithPreferences(savedTrip, List.of(ownerMember));
     }
 
     @Transactional
@@ -69,12 +74,12 @@ public class TripService {
         }
         tripInviteCacheStore.cache(trip.getInviteCode(), trip.getId());
 
-        return TripResponse.from(trip, tripMemberRepository.findByTrip(trip));
+        return toTripResponseWithPreferences(trip, tripMemberRepository.findByTrip(trip));
     }
 
     public TripResponse getTrip(Long id, Long userId) {
         Trip trip = tripAccessGuard.requireMember(id, userId);
-        return TripResponse.from(trip, tripMemberRepository.findByTrip(trip));
+        return toTripResponseWithPreferences(trip, tripMemberRepository.findByTrip(trip));
     }
 
     public TripResponse getTripByInviteCodeForMember(String inviteCode, Long userId) {
@@ -83,7 +88,7 @@ public class TripService {
         }
         Trip trip = resolveTripByInviteCode(inviteCode);
         tripAccessGuard.requireMember(trip.getId(), userId);
-        return TripResponse.from(trip, tripMemberRepository.findByTrip(trip));
+        return toTripResponseWithPreferences(trip, tripMemberRepository.findByTrip(trip));
     }
 
     public TripInvitePreviewResponse getTripInvitePreview(String inviteCode) {
@@ -139,6 +144,19 @@ public class TripService {
                 .stream()
                 .map(tm -> TripResponse.from(tm.getTrip(), tripMemberRepository.findByTrip(tm.getTrip())))
                 .toList();
+    }
+
+    private TripResponse toTripResponseWithPreferences(Trip trip, List<TripMember> members) {
+        List<Long> memberUserIds = members.stream()
+                .map(TripMember::getUser)
+                .filter(Objects::nonNull)
+                .map(User::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, UserTravelPreferenceResponse> prefMap =
+                userTravelPreferenceService.getPreferenceMapByUserIds(memberUserIds);
+        return TripResponse.from(trip, members, prefMap);
     }
 
     private User requireAuthenticatedUser(Long userId) {
