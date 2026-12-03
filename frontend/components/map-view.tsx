@@ -715,8 +715,27 @@ export function MapView({
         }`}
       />
 
-      {/* 폴백 스타일 지도 (API 키 미설정 또는 일일 한도 초과 시) */}
-      {mapMode !== "google" && (
+      {/* 지도 로딩 중: 무채색 지도(#F4F3EE) 톤에 맞춘 스켈레톤 */}
+      {mapMode === "loading" && (
+        <div className="absolute inset-0 flex items-center justify-center bg-[#F4F3EE]">
+          <div
+            aria-hidden
+            className="absolute inset-0 opacity-60"
+            style={{
+              backgroundImage:
+                "linear-gradient(90deg, transparent calc(50% - 2px), #FFFFFF calc(50% - 2px), #FFFFFF calc(50% + 2px), transparent calc(50% + 2px)), linear-gradient(0deg, transparent calc(50% - 2px), #FFFFFF calc(50% - 2px), #FFFFFF calc(50% + 2px), transparent calc(50% + 2px))",
+              backgroundSize: "110px 110px",
+            }}
+          />
+          <div className="relative flex items-center gap-2 rounded-full border border-[#E2E2DA] bg-white/90 px-3.5 py-1.5 text-xs font-bold text-[#6B6B72] shadow-xs backdrop-blur-xs">
+            <Loader2 className="size-3.5 animate-spin text-[#1A9E7A]" />
+            <span>지도를 불러오는 중...</span>
+          </div>
+        </div>
+      )}
+
+      {/* 폴백 스타일 지도 (API 키 미설정 또는 일일 한도 초과 시에만 노출) */}
+      {mapMode === "fallback" && (
         <>
           <div
             aria-hidden

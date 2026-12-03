@@ -26,7 +26,6 @@ export function WorkspaceAppShell({ children }: { children: React.ReactNode }) {
 
   const isTripDetailRoute =
     pathname.startsWith("/trips/") &&
-    !pathname.startsWith("/trips/view/") &&
     !pathname.endsWith("/preferences")
 
   const isWorkspaceRoute =
