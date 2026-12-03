@@ -10,7 +10,6 @@ import com.wandermap.wandermap.global.exception.NotFoundException;
 import com.wandermap.wandermap.global.exception.UnauthorizedException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -33,8 +32,6 @@ public class ItineraryService {
     private final ItineraryDayRepository itineraryDayRepository;
     private final ItineraryPlaceRepository itineraryPlaceRepository;
     private final PlaceVoteRepository placeVoteRepository;
-    private final PlaceVoteStore placeVoteStore;
-    private final PlaceVoteAsyncPersister placeVoteAsyncPersister;
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
 
@@ -136,27 +133,16 @@ public class ItineraryService {
     }
 
     private Map<Long, Map<Long, String>> loadVotesForPlaces(List<Long> itineraryPlaceIds) {
-        Map<Long, Map<Long, String>> votesByPlaceId = new LinkedHashMap<>(
-                placeVoteStore.getVotesBatchIfInitialized(itineraryPlaceIds)
-        );
-        List<Long> missingPlaceIds = itineraryPlaceIds.stream()
-                .filter(id -> !votesByPlaceId.containsKey(id))
-                .toList();
-
-        if (!missingPlaceIds.isEmpty()) {
-            List<PlaceVote> dbVotes = placeVoteRepository.findByItineraryPlaceIdIn(missingPlaceIds);
-            Map<Long, Map<Long, String>> toWarm = new LinkedHashMap<>();
-            for (Long missingId : missingPlaceIds) {
-                toWarm.put(missingId, new LinkedHashMap<>());
+        if (itineraryPlaceIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<PlaceVote> dbVotes = placeVoteRepository.findByItineraryPlaceIdIn(itineraryPlaceIds);
+        Map<Long, Map<Long, String>> votesByPlaceId = new LinkedHashMap<>();
+        for (PlaceVote v : dbVotes) {
+            if (v.getItineraryPlace() != null && v.getUser() != null && v.getUser().getId() != null) {
+                votesByPlaceId.computeIfAbsent(v.getItineraryPlace().getId(), k -> new LinkedHashMap<>())
+                        .put(v.getUser().getId(), v.getVoteType() != null ? v.getVoteType().toUpperCase() : "UP");
             }
-            for (PlaceVote v : dbVotes) {
-                if (v.getItineraryPlace() != null && v.getUser() != null && v.getUser().getId() != null) {
-                    toWarm.computeIfAbsent(v.getItineraryPlace().getId(), k -> new LinkedHashMap<>())
-                            .put(v.getUser().getId(), v.getVoteType() != null ? v.getVoteType().toUpperCase() : "UP");
-                }
-            }
-            placeVoteStore.warmVotesBatch(toWarm);
-            votesByPlaceId.putAll(toWarm);
         }
         return votesByPlaceId;
     }
@@ -254,7 +240,6 @@ public class ItineraryService {
                 .build();
         placeVoteRepository.save(initialVote);
         recalculatePlaceStatus(trip, saved);
-        placeVoteStore.warmVotes(saved.getId(), Map.of(user.getId(), "UP"));
 
         return buildItineraryResponse(trip, days, user.getId());
     }
@@ -270,7 +255,6 @@ public class ItineraryService {
             if (!oldPlaces.isEmpty()) {
                 List<Long> oldPlaceIds = oldPlaces.stream().map(ItineraryPlace::getId).toList();
                 placeVoteRepository.deleteByItineraryPlaceIdIn(oldPlaceIds);
-                placeVoteStore.evictPlaces(oldPlaceIds);
                 itineraryPlaceRepository.deleteAll(oldPlaces);
             }
         }
@@ -328,7 +312,6 @@ public class ItineraryService {
 
         Long dayId = item.getDay().getId();
         placeVoteRepository.deleteByItineraryPlaceId(itineraryPlaceId);
-        placeVoteStore.evictPlace(itineraryPlaceId);
         itineraryPlaceRepository.delete(item);
 
         // 남은 장소를 방문 예정 시간 오름차순으로 재정렬 (1, 2, 3...)
@@ -375,65 +358,24 @@ public class ItineraryService {
         return buildItineraryResponse(trip, days, userId);
     }
 
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public PlaceVoteResponse votePlaceFast(Long tripId, Long itineraryPlaceId, Long userId, String voteType) {
-        tripAccessGuard.requireMember(tripId, userId);
-        if (!itineraryPlaceRepository.existsByIdAndDayTripId(itineraryPlaceId, tripId)) {
-            throw new NotFoundException("존재하지 않는 일정 장소입니다.");
-        }
-        String normalizedVote = "DOWN".equalsIgnoreCase(voteType) ? "DOWN" : "UP";
-
-        if (placeVoteStore.getVotesIfInitialized(itineraryPlaceId) == null) {
-            List<PlaceVote> existingVotes = placeVoteRepository.findByItineraryPlaceId(itineraryPlaceId);
-            Map<Long, String> initialMap = new LinkedHashMap<>();
-            for (PlaceVote pv : existingVotes) {
-                if (pv.getUser() != null && pv.getUser().getId() != null && pv.getVoteType() != null) {
-                    initialMap.put(pv.getUser().getId(), pv.getVoteType().toUpperCase());
-                }
-            }
-            placeVoteStore.warmVotes(itineraryPlaceId, initialMap);
-        }
-
-        PlaceVoteStore.VoteToggleResult result = placeVoteStore.toggleVote(itineraryPlaceId, userId, normalizedVote);
-
-        Integer cachedMemberCount = placeVoteStore.getCachedMemberCount(tripId);
-        int memberCount;
-        if (cachedMemberCount != null) {
-            memberCount = Math.max(1, cachedMemberCount);
-        } else {
-            memberCount = (int) Math.max(1L, tripMemberRepository.countByTripId(tripId));
-            placeVoteStore.cacheMemberCount(tripId, memberCount);
-        }
-
-        int requiredVotes = memberCount <= 1 ? 1 : (int) Math.ceil(memberCount * (2.0 / 3.0));
-        String status = result.votesUp() >= requiredVotes ? "CONFIRMED" : "VOTING";
-
-        placeVoteAsyncPersister.syncVoteToDatabase(itineraryPlaceId, userId, requiredVotes, status);
-
-        return new PlaceVoteResponse(
-                itineraryPlaceId,
-                result.votesUp(),
-                result.votesDown(),
-                result.myVote(),
-                status
-        );
-    }
-
     @Transactional
-    public TripItineraryResponse votePlace(Long tripId, Long itineraryPlaceId, Long userId, String voteType) {
-        Trip trip = tripAccessGuard.requireMember(tripId, userId);
+    public PlaceVoteResponse votePlace(Long tripId, Long itineraryPlaceId, Long userId, String voteType) {
+        tripAccessGuard.requireMember(tripId, userId);
         User user = requireAuthenticatedUser(userId);
         ItineraryPlace item = requireTripPlace(tripId, itineraryPlaceId);
 
         String normalizedVote = "DOWN".equalsIgnoreCase(voteType) ? "DOWN" : "UP";
         Optional<PlaceVote> existingOpt = placeVoteRepository.findByItineraryPlaceIdAndUserId(itineraryPlaceId, userId);
 
+        String myVote;
         if (existingOpt.isPresent()) {
             PlaceVote existing = existingOpt.get();
             if (existing.getVoteType().equalsIgnoreCase(normalizedVote)) {
                 placeVoteRepository.delete(existing);
+                myVote = null;
             } else {
                 existing.updateVoteType(normalizedVote);
+                myVote = normalizedVote;
             }
         } else {
             PlaceVote vote = PlaceVote.builder()
@@ -442,11 +384,26 @@ public class ItineraryService {
                     .voteType(normalizedVote)
                     .build();
             placeVoteRepository.save(vote);
+            myVote = normalizedVote;
         }
+        placeVoteRepository.flush();
 
-        recalculatePlaceStatus(trip, item);
-        List<ItineraryDay> days = ensureItineraryDays(trip);
-        return buildItineraryResponse(trip, days, userId);
+        List<PlaceVote> votes = placeVoteRepository.findByItineraryPlaceId(itineraryPlaceId);
+        int votesUp = (int) votes.stream().filter(v -> "UP".equalsIgnoreCase(v.getVoteType())).count();
+        int votesDown = (int) votes.stream().filter(v -> "DOWN".equalsIgnoreCase(v.getVoteType())).count();
+
+        int memberCount = (int) Math.max(1L, tripMemberRepository.countByTripId(tripId));
+        int requiredVotes = memberCount <= 1 ? 1 : (int) Math.ceil(memberCount * (2.0 / 3.0));
+        String status = votesUp >= requiredVotes ? "CONFIRMED" : "VOTING";
+        item.updateStatus(status);
+
+        return new PlaceVoteResponse(
+                itineraryPlaceId,
+                votesUp,
+                votesDown,
+                myVote,
+                status
+        );
     }
 
     private void addPlaceInternal(Trip trip, List<ItineraryDay> days, AddPlaceRequest req) {
@@ -484,7 +441,7 @@ public class ItineraryService {
 
         ItineraryPlace saved = itineraryPlaceRepository.save(itineraryPlace);
         if (req.getUserId() != null) {
-            userRepository.findById(req.getUserId()).ifPresentOrElse(user -> {
+            userRepository.findById(req.getUserId()).ifPresent(user -> {
                 PlaceVote initialVote = PlaceVote.builder()
                         .itineraryPlace(saved)
                         .user(user)
@@ -492,17 +449,14 @@ public class ItineraryService {
                         .build();
                 placeVoteRepository.save(initialVote);
                 recalculatePlaceStatus(trip, saved);
-                placeVoteStore.warmVotes(saved.getId(), Map.of(user.getId(), "UP"));
-            }, () -> placeVoteStore.warmVotes(saved.getId(), Collections.emptyMap()));
-        } else {
-            placeVoteStore.warmVotes(saved.getId(), Collections.emptyMap());
+            });
         }
     }
 
     private void recalculatePlaceStatus(Trip trip, ItineraryPlace item) {
         List<PlaceVote> votes = placeVoteRepository.findByItineraryPlaceId(item.getId());
         long upCount = votes.stream().filter(v -> "UP".equalsIgnoreCase(v.getVoteType())).count();
-        int memberCount = Math.max(1, tripMemberRepository.findByTrip(trip).size());
+        int memberCount = (int) Math.max(1L, tripMemberRepository.countByTripId(trip.getId()));
         int requiredVotes = memberCount <= 1 ? 1 : (int) Math.ceil(memberCount * (2.0 / 3.0));
 
         if (upCount >= requiredVotes) {
@@ -545,31 +499,9 @@ public class ItineraryService {
                 : itineraryPlaceRepository.findByDayIdInOrderByVisitOrderAsc(dayIds);
 
         List<Long> itineraryPlaceIds = allPlaces.stream().map(ItineraryPlace::getId).toList();
-        Map<Long, Map<Long, String>> votesByPlaceId = new LinkedHashMap<>(
-                placeVoteStore.getVotesBatchIfInitialized(itineraryPlaceIds)
-        );
-        List<Long> missingPlaceIds = itineraryPlaceIds.stream()
-                .filter(id -> !votesByPlaceId.containsKey(id))
-                .toList();
-
-        if (!missingPlaceIds.isEmpty()) {
-            List<PlaceVote> dbVotes = placeVoteRepository.findByItineraryPlaceIdIn(missingPlaceIds);
-            Map<Long, Map<Long, String>> toWarm = new LinkedHashMap<>();
-            for (Long missingId : missingPlaceIds) {
-                toWarm.put(missingId, new LinkedHashMap<>());
-            }
-            for (PlaceVote v : dbVotes) {
-                if (v.getItineraryPlace() != null && v.getUser() != null && v.getUser().getId() != null) {
-                    toWarm.computeIfAbsent(v.getItineraryPlace().getId(), k -> new LinkedHashMap<>())
-                            .put(v.getUser().getId(), v.getVoteType() != null ? v.getVoteType().toUpperCase() : "UP");
-                }
-            }
-            placeVoteStore.warmVotesBatch(toWarm);
-            votesByPlaceId.putAll(toWarm);
-        }
+        Map<Long, Map<Long, String>> votesByPlaceId = loadVotesForPlaces(itineraryPlaceIds);
 
         int memberCount = (int) Math.max(1L, tripMemberRepository.countByTripId(trip.getId()));
-        placeVoteStore.cacheMemberCount(trip.getId(), memberCount);
         int requiredVotes = memberCount <= 1 ? 1 : (int) Math.ceil(memberCount * (2.0 / 3.0));
 
         Set<Long> allVoterIds = new LinkedHashSet<>();

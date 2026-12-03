@@ -92,7 +92,7 @@ public class ItineraryController {
             @RequestBody Map<String, Object> body
     ) {
         String voteType = body.get("voteType") != null ? String.valueOf(body.get("voteType")) : "UP";
-        return ResponseEntity.ok(itineraryService.votePlaceFast(tripId, itineraryPlaceId, SecurityUtils.getCurrentUserId(), voteType));
+        return ResponseEntity.ok(itineraryService.votePlace(tripId, itineraryPlaceId, SecurityUtils.getCurrentUserId(), voteType));
     }
 
     @Data

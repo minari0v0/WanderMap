@@ -3,7 +3,6 @@ package com.wandermap.wandermap.domain.trip;
 import com.wandermap.wandermap.domain.auth.User;
 import com.wandermap.wandermap.domain.auth.UserRepository;
 import com.wandermap.wandermap.domain.itinerary.ItineraryService;
-import com.wandermap.wandermap.domain.itinerary.PlaceVoteStore;
 import com.wandermap.wandermap.global.exception.NotFoundException;
 import com.wandermap.wandermap.global.exception.UnauthorizedException;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +22,6 @@ public class TripService {
     private final TripAccessGuard tripAccessGuard;
     private final UserRepository userRepository;
     private final TripInviteCacheStore tripInviteCacheStore;
-    private final PlaceVoteStore placeVoteStore;
     private final ItineraryService itineraryService;
 
     @Transactional
@@ -49,7 +47,6 @@ public class TripService {
         tripMemberRepository.save(ownerMember);
 
         tripInviteCacheStore.cache(savedTrip.getInviteCode(), savedTrip.getId());
-        placeVoteStore.cacheMemberCount(savedTrip.getId(), 1);
 
         return TripResponse.from(savedTrip, List.of(ownerMember));
     }
@@ -69,7 +66,6 @@ public class TripService {
                     .role(TripRole.MEMBER)
                     .build();
             tripMemberRepository.save(newMember);
-            placeVoteStore.evictMemberCount(trip.getId());
         }
         tripInviteCacheStore.cache(trip.getInviteCode(), trip.getId());
 

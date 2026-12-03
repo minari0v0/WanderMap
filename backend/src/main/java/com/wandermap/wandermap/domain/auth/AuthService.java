@@ -5,9 +5,7 @@ import com.wandermap.wandermap.domain.itinerary.ItineraryDay;
 import com.wandermap.wandermap.domain.itinerary.ItineraryDayRepository;
 import com.wandermap.wandermap.domain.itinerary.ItineraryPlace;
 import com.wandermap.wandermap.domain.itinerary.ItineraryPlaceRepository;
-import com.wandermap.wandermap.domain.itinerary.PlaceVote;
 import com.wandermap.wandermap.domain.itinerary.PlaceVoteRepository;
-import com.wandermap.wandermap.domain.itinerary.PlaceVoteStore;
 import com.wandermap.wandermap.domain.preference.PreferenceRepository;
 import com.wandermap.wandermap.domain.trip.Trip;
 import com.wandermap.wandermap.domain.trip.TripInviteCacheStore;
@@ -42,7 +40,6 @@ public class AuthService {
     private final ItineraryDayRepository itineraryDayRepository;
     private final ItineraryPlaceRepository itineraryPlaceRepository;
     private final PlaceVoteRepository placeVoteRepository;
-    private final PlaceVoteStore placeVoteStore;
     private final TripInviteCacheStore tripInviteCacheStore;
     private final EmailOtpStore emailOtpStore;
     private final PasswordResetTokenStore passwordResetTokenStore;
@@ -359,30 +356,11 @@ public class AuthService {
         User user = getUser(userId);
 
         // 1. 유저가 제출한 투표, 선호도 설문, 지출 내역 참조 및 참여한 여정 멤버십 정리
-        List<Long> votedPlaceIds = placeVoteRepository.findByUserId(userId).stream()
-                .map(PlaceVote::getItineraryPlace)
-                .filter(Objects::nonNull)
-                .map(ItineraryPlace::getId)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        List<Long> joinedTripIds = tripMemberRepository.findByUserOrderByJoinedAtDesc(user).stream()
-                .map(TripMember::getTrip)
-                .filter(Objects::nonNull)
-                .map(Trip::getId)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-
         placeVoteRepository.deleteByUserId(userId);
-        placeVoteStore.evictPlaces(votedPlaceIds);
         preferenceRepository.deleteByUserId(userId);
         tripExpenseRepository.clearPayerUserByUserId(userId);
         tripExpenseRepository.clearCreatedByByUserId(userId);
         tripMemberRepository.deleteByUser(user);
-        for (Long tid : joinedTripIds) {
-            placeVoteStore.evictMemberCount(tid);
-        }
 
         // 2. 유저가 생성한 여정 방 및 해당 방의 하위 데이터 정리
         List<Trip> createdTrips = tripRepository.findByCreatedBy(user);
@@ -394,7 +372,6 @@ public class AuthService {
                 if (!places.isEmpty()) {
                     List<Long> placeIds = places.stream().map(ItineraryPlace::getId).toList();
                     placeVoteRepository.deleteByItineraryPlaceIdIn(placeIds);
-                    placeVoteStore.evictPlaces(placeIds);
                     itineraryPlaceRepository.deleteAll(places);
                 }
                 itineraryDayRepository.deleteAll(days);
@@ -403,7 +380,6 @@ public class AuthService {
             preferenceRepository.deleteByTripId(trip.getId());
             tripMemberRepository.deleteByTrip(trip);
             tripInviteCacheStore.evict(trip.getInviteCode());
-            placeVoteStore.evictMemberCount(trip.getId());
             tripRepository.delete(trip);
         }
 
