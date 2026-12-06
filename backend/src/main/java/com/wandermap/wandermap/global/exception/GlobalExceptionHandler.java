@@ -1,5 +1,6 @@
 package com.wandermap.wandermap.global.exception;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -39,6 +40,11 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleNotFoundException(NotFoundException ex) {
         String msg = ex.getMessage() != null ? ex.getMessage() : "리소스를 찾을 수 없습니다.";
         return buildResponse(HttpStatus.NOT_FOUND, msg);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> handleDataIntegrityViolationException(DataIntegrityViolationException ex) {
+        return buildResponse(HttpStatus.CONFLICT, "요청이 충돌했습니다. 잠시 후 다시 시도해 주세요.");
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

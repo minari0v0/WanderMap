@@ -97,7 +97,7 @@ public class TripService {
         return TripInvitePreviewResponse.from(trip, memberCount);
     }
 
-    @Transactional
+    @Transactional(readOnly = true)
     public SharedTripResponse getSharedTrip(String inviteCode) {
         Trip trip = resolveTripByInviteCode(inviteCode);
         int memberCount = (int) Math.max(1L, tripMemberRepository.countByTripId(trip.getId()));

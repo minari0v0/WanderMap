@@ -67,10 +67,18 @@ public class ItineraryService {
     /**
      * 공유 링크 열람(게스트/비멤버)용 일정 요약: 민감 정보(메모·사진·리뷰·투표자 이름)를 제외하고 장소·순서·시간·찬반 수만 반환
      */
-    @Transactional
+    @Transactional(readOnly = true)
     public SharedTripResponse.SharedItinerary getSharedItinerary(Trip trip) {
-        List<ItineraryDay> days = ensureItineraryDays(trip);
-        List<Long> dayIds = days.stream().map(ItineraryDay::getId).toList();
+        List<ItineraryDay> existingDays = itineraryDayRepository.findByTripIdOrderByDayNumberAsc(trip.getId());
+        Map<Integer, ItineraryDay> dayByNumber = existingDays.stream()
+                .collect(Collectors.toMap(ItineraryDay::getDayNumber, d -> d, (a, b) -> a));
+
+        LocalDate start = trip.getStartDate() != null ? trip.getStartDate() : LocalDate.now();
+        LocalDate end = trip.getEndDate() != null ? trip.getEndDate() : start;
+        long rawDays = ChronoUnit.DAYS.between(start, end) + 1;
+        int totalDays = (int) Math.max(1, Math.min(30, rawDays));
+
+        List<Long> dayIds = existingDays.stream().map(ItineraryDay::getId).toList();
         List<ItineraryPlace> allPlaces = dayIds.isEmpty()
                 ? Collections.emptyList()
                 : itineraryPlaceRepository.findByDayIdInOrderByVisitOrderAsc(dayIds);
@@ -85,7 +93,18 @@ public class ItineraryService {
                 .collect(Collectors.groupingBy(p -> p.getDay().getId()));
 
         List<SharedTripResponse.SharedDay> sharedDays = new ArrayList<>();
-        for (ItineraryDay day : days) {
+        for (int dayNum = 1; dayNum <= totalDays; dayNum++) {
+            ItineraryDay day = dayByNumber.get(dayNum);
+            if (day == null) {
+                sharedDays.add(SharedTripResponse.SharedDay.builder()
+                        .id(null)
+                        .dayNumber(dayNum)
+                        .date(start.plusDays(dayNum - 1))
+                        .places(Collections.emptyList())
+                        .build());
+                continue;
+            }
+
             List<ItineraryPlace> dayPlaces = new ArrayList<>(
                     placesByDayId.getOrDefault(day.getId(), Collections.emptyList())
             );
@@ -126,7 +145,7 @@ public class ItineraryService {
 
         return SharedTripResponse.SharedItinerary.builder()
                 .tripId(trip.getId())
-                .totalDays(days.size())
+                .totalDays(totalDays)
                 .memberCount(memberCount)
                 .days(sharedDays)
                 .build();

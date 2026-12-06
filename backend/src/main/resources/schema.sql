@@ -69,6 +69,18 @@ CREATE TABLE IF NOT EXISTS preferences (
     UNIQUE (trip_id, user_id)
 );
 
+-- 계정 단위 여행 취향 프로필
+CREATE TABLE IF NOT EXISTS user_travel_preferences (
+    id                BIGSERIAL PRIMARY KEY,
+    user_id           BIGINT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    travel_pace       VARCHAR(30),
+    food_categories   JSONB,
+    activity_types    JSONB,
+    excluded_keywords VARCHAR(200),
+    summary_note      VARCHAR(120),
+    updated_at        TIMESTAMP
+);
+
 -- Google Maps 장소 캐시
 CREATE TABLE IF NOT EXISTS places (
     id              BIGSERIAL PRIMARY KEY,
