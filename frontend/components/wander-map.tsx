@@ -9,6 +9,8 @@ import {
   type EnrichedPlace,
 } from "@/components/trip-detail/itinerary-timeline"
 import { AddPlaceModal } from "@/components/trip-detail/add-place-modal"
+import { TripRecordView } from "@/components/trip-detail/trip-record-view"
+import { GuestLockNotice } from "@/components/trip-detail/guest-lock-notice"
 import {
   tripService,
   type TripResponse,
@@ -16,7 +18,9 @@ import {
   type SharedTripResponse,
   type UpdatePlaceDiaryPayload,
   type TripExpenseSummaryResponse,
+  type TripSettlementResponse,
   type CreateExpensePayload,
+  type UpdateExpensePayload,
   type PlaceSearchItem,
 } from "@/lib/trip-service"
 import { authService, type UserResponse } from "@/lib/auth-service"
@@ -27,11 +31,12 @@ import {
   Compass,
   MapPin,
   Calendar,
-  FileText,
   AlertCircle,
   UserPlus,
   Loader2,
   X,
+  Map as MapIcon,
+  BookOpen,
 } from "lucide-react"
 
 interface WanderMapProps {
@@ -141,7 +146,28 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
   } | null>(null)
   const [isInviteBarDismissed, setIsInviteBarDismissed] = useState(false)
   const [isJoining, setIsJoining] = useState(false)
+  const [settlement, setSettlement] = useState<TripSettlementResponse | null>(null)
+  const [activeMainTab, setActiveMainTab] = useState<"schedule" | "record">(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search)
+      if (params.get("tab") === "record") return "record"
+    }
+    return "schedule"
+  })
   const voteSeqRef = useRef<Record<string, number>>({})
+
+  function handleSwitchMainTab(nextTab: "schedule" | "record") {
+    setActiveMainTab(nextTab)
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href)
+      if (nextTab === "record") {
+        url.searchParams.set("tab", "record")
+      } else {
+        url.searchParams.delete("tab")
+      }
+      window.history.replaceState(null, "", url.pathname + url.search)
+    }
+  }
 
   function applySharedTripData(shared: SharedTripResponse) {
     setTrip({
@@ -255,9 +281,10 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
         setIsMember(true)
         setSharedOwner(null)
 
-        const [itinResult, expenseResult] = await Promise.allSettled([
+        const [itinResult, expenseResult, settlementResult] = await Promise.allSettled([
           tripService.getItinerary(tripData.id, session?.id),
           tripService.getExpenses(tripData.id),
+          tripService.getSettlement(tripData.id),
         ])
 
         if (itinResult.status === "fulfilled") {
@@ -273,6 +300,9 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
 
         if (expenseResult.status === "fulfilled") {
           setExpenseSummary(expenseResult.value)
+        }
+        if (settlementResult.status === "fulfilled") {
+          setSettlement(settlementResult.value)
         }
       } catch (err: any) {
         const status = err?.response?.status
@@ -320,15 +350,19 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
       setSharedOwner(null)
       setIsInviteBarDismissed(true)
 
-      const [itinResult, expenseResult] = await Promise.allSettled([
+      const [itinResult, expenseResult, settlementResult] = await Promise.allSettled([
         tripService.getItinerary(joinedTrip.id, currentUser.id),
         tripService.getExpenses(joinedTrip.id),
+        tripService.getSettlement(joinedTrip.id),
       ])
       if (itinResult.status === "fulfilled") {
         setItinerary(itinResult.value)
       }
       if (expenseResult.status === "fulfilled") {
         setExpenseSummary(expenseResult.value)
+      }
+      if (settlementResult.status === "fulfilled") {
+        setSettlement(settlementResult.value)
       }
       window.dispatchEvent(new Event("wandermap:trips-updated"))
       showToast(`'${joinedTrip.title}' 여행에 참여했습니다! 이제 함께 편집할 수 있어요.`, "success")
@@ -387,6 +421,13 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
     setIsDetailViewOpen(false)
   }
 
+  async function refreshSettlement(targetTripId: number) {
+    try {
+      const next = await tripService.getSettlement(targetTripId)
+      setSettlement(next)
+    } catch {}
+  }
+
   async function handleAddExpense(payload: CreateExpensePayload) {
     if (isGuest || !currentUser || !trip) {
       requireLoginToast()
@@ -395,12 +436,67 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
     try {
       const updated = await tripService.addExpense(trip.id, payload)
       setExpenseSummary(updated)
-      showToast(`'${payload.title}' 지출이 기록되었습니다.`, "success")
+      refreshSettlement(trip.id)
+      showToast("지출이 기록되었습니다.", "success")
     } catch (err: any) {
       showToast(
         err.response?.data?.message || err.response?.data?.error || "지출 기록에 실패했습니다.",
         "error"
       )
+    }
+  }
+
+  async function handleUpdateExpense(expenseId: number, payload: UpdateExpensePayload) {
+    if (isGuest || !currentUser || !trip) {
+      requireLoginToast()
+      return
+    }
+    const previousSummary = expenseSummary
+
+    // 0ms 낙관적 UI 즉시 반영 (결제자·분담 멤버 변경 체감 지연 제거)
+    setExpenseSummary((prev) => {
+      if (!prev) return prev
+      return {
+        ...prev,
+        days: prev.days.map((day) => ({
+          ...day,
+          items: day.items.map((item) => {
+            if (item.id !== expenseId) return item
+            const nextPayerType = payload.payerType ?? item.payerType
+            const nextPayerUserId =
+              payload.payerType === "UNSPECIFIED" || payload.payerType === "SHARED"
+                ? null
+                : payload.payerUserId !== undefined
+                  ? payload.payerUserId
+                  : item.payerUserId
+            const nextPayerLabel =
+              nextPayerType === "UNSPECIFIED"
+                ? "미지정"
+                : nextPayerType === "SHARED"
+                  ? "우리"
+                  : payload.payerName || item.payerLabel
+            return {
+              ...item,
+              payerType: nextPayerType,
+              payerUserId: nextPayerUserId,
+              payerLabel: nextPayerLabel,
+              participantUserIds:
+                payload.participantUserIds !== undefined
+                  ? payload.participantUserIds
+                  : item.participantUserIds,
+            }
+          }),
+        })),
+      }
+    })
+
+    try {
+      const updated = await tripService.updateExpense(trip.id, expenseId, payload)
+      setExpenseSummary(updated)
+      refreshSettlement(trip.id)
+    } catch (err) {
+      setExpenseSummary(previousSummary)
+      throw err
     }
   }
 
@@ -412,6 +508,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
     try {
       const updated = await tripService.deleteExpense(trip.id, expenseId)
       setExpenseSummary(updated)
+      refreshSettlement(trip.id)
       showToast("지출 항목이 삭제되었습니다.", "info")
     } catch (err: any) {
       showToast(
@@ -805,20 +902,93 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
             </div>
           </div>
 
-          {/* 우측 상단 컨트롤: 멤버(공유+취향설문) / 로그인 비멤버(참여하기) / 비로그인 게스트(로그인) */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          {/* 우측 상단 컨트롤: [일정|기록] 전환과 [접속자·공유] 영역을 명확히 분리 */}
+          <div className="flex items-center gap-4 shrink-0">
             {isMember && !readOnly && (
-              <MembersBox
-                tripId={trip.id}
-                inviteCode={trip.inviteCode}
-                createdById={trip.createdById}
-                createdByName={trip.createdByName}
-                readOnly={isGuest}
-                currentUser={currentUser}
-                currentUserRole={currentUserRole}
-                members={trip.members}
-                onCopySuccess={(msg) => showToast(msg, "success")}
-              />
+              <>
+                {/* 선택 탭만 아이콘 + 큰 글씨로 펼쳐지고 비선택 탭은 아이콘만 접히는 전환 컨트롤 */}
+                <div
+                  role="tablist"
+                  aria-label="여행 보기 모드"
+                  className="inline-flex items-center gap-1 rounded-2xl border border-[#E2E2DA] bg-[#F4F4F0] p-1"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeMainTab === "schedule"}
+                    aria-label="일정 보기"
+                    title="일정"
+                    onClick={() => handleSwitchMainTab("schedule")}
+                    className={`inline-flex items-center justify-center rounded-xl transition-all duration-300 ease-out cursor-pointer ${
+                      activeMainTab === "schedule"
+                        ? "bg-white px-3.5 py-1.5 text-[#18181B] shadow-xs"
+                        : "px-2.5 py-1.5 text-[#71717A] hover:text-[#18181B]"
+                    }`}
+                  >
+                    <MapIcon
+                      className={`shrink-0 transition-all duration-300 ${
+                        activeMainTab === "schedule"
+                          ? "size-4 text-[#1A9E7A]"
+                          : "size-4 text-[#71717A]"
+                      }`}
+                    />
+                    <span
+                      className={`overflow-hidden whitespace-nowrap font-black tracking-tight transition-all duration-300 ease-out ${
+                        activeMainTab === "schedule"
+                          ? "ml-1.5 max-w-[48px] opacity-100 text-sm"
+                          : "ml-0 max-w-0 opacity-0 text-sm"
+                      }`}
+                    >
+                      일정
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeMainTab === "record"}
+                    aria-label="기록 보기"
+                    title="기록"
+                    onClick={() => handleSwitchMainTab("record")}
+                    className={`inline-flex items-center justify-center rounded-xl transition-all duration-300 ease-out cursor-pointer ${
+                      activeMainTab === "record"
+                        ? "bg-white px-3.5 py-1.5 text-[#18181B] shadow-xs"
+                        : "px-2.5 py-1.5 text-[#71717A] hover:text-[#18181B]"
+                    }`}
+                  >
+                    <BookOpen
+                      className={`shrink-0 transition-all duration-300 ${
+                        activeMainTab === "record"
+                          ? "size-4 text-[#1A9E7A]"
+                          : "size-4 text-[#71717A]"
+                      }`}
+                    />
+                    <span
+                      className={`overflow-hidden whitespace-nowrap font-black tracking-tight transition-all duration-300 ease-out ${
+                        activeMainTab === "record"
+                          ? "ml-1.5 max-w-[48px] opacity-100 text-sm"
+                          : "ml-0 max-w-0 opacity-0 text-sm"
+                      }`}
+                    >
+                      기록
+                    </span>
+                  </button>
+                </div>
+
+                <div className="h-5 w-px bg-[#E2E2DA] hidden sm:block" aria-hidden />
+
+                <MembersBox
+                  tripId={trip.id}
+                  inviteCode={trip.inviteCode}
+                  createdById={trip.createdById}
+                  createdByName={trip.createdByName}
+                  readOnly={isGuest}
+                  currentUser={currentUser}
+                  currentUserRole={currentUserRole}
+                  members={trip.members}
+                  onCopySuccess={(msg) => showToast(msg, "success")}
+                />
+              </>
             )}
 
             {isUnauthenticatedGuest ? (
@@ -853,8 +1023,14 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
           </div>
         </header>
 
-        {/* 메인 2단 레이아웃: [좌측: 100% 풀스크린 동선 지도] / [우측: 장소 리스트 ↔ 장소 상세 슬라이드 패널] */}
-        <main className="flex-1 grid grid-cols-1 lg:grid-cols-[1fr_440px] gap-4 p-4 overflow-hidden bg-[#F8F8F6]">
+        {/* 메인 2단 레이아웃: CSS hidden으로 유지해 탭 전환 시 MapView 재마운트·API 재호출 0회 보장 */}
+        <main
+          className={
+            activeMainTab === "schedule"
+              ? "flex-1 grid grid-cols-1 lg:grid-cols-[1fr_440px] gap-4 p-4 overflow-hidden bg-[#F8F8F6]"
+              : "hidden"
+          }
+        >
           {/* 좌측(중앙) 영역: 별도 패널 분할 없이 지도가 100% 꽉 차게 렌더링 (핀 클릭 시 1단계 '장소 정보' 탭 오픈) */}
           <div className="relative h-full min-h-0 rounded-2xl border border-[#E2E2DA] bg-white shadow-xs overflow-hidden">
             <MapView
@@ -945,10 +1121,51 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
               onAddExpense={handleAddExpense}
               onDeleteExpense={handleDeleteExpense}
               readOnly={isGuest}
+              guestMode={isUnauthenticatedGuest ? "unauthenticated" : isNonMemberLoggedIn ? "non-member" : null}
+              isJoining={isJoining}
+              onGuestLogin={() =>
+                router.push(
+                  `/login?redirect=${encodeURIComponent(`/trips/${trip.inviteCode || tripId}`)}`
+                )
+              }
+              onGuestJoin={handleJoinTrip}
               totalDays={totalDaysCount}
             />
           </div>
         </main>
+
+        {/* 기록 & 정산 뷰 (같은 페이지 내 즉시 전환, 게스트 직접 접근 시 잠금 안내) */}
+        {activeMainTab === "record" &&
+          (isMember && !readOnly ? (
+            <TripRecordView
+              tripTitle={cleanTitle}
+              dateRangeLabel={periodInfo.rangeText}
+              members={trip.members || []}
+              currentUserId={currentUser?.id}
+              itinerary={itinerary}
+              expenseSummary={expenseSummary}
+              settlement={settlement}
+              onUpdateExpense={handleUpdateExpense}
+              onDeleteExpense={handleDeleteExpense}
+            />
+          ) : (
+            <div className="flex-1 flex items-center justify-center bg-[#F8F8F6] p-6">
+              <div className="w-full max-w-md">
+                <GuestLockNotice
+                  mode={isNonMemberLoggedIn ? "non-member" : "unauthenticated"}
+                  isJoining={isJoining}
+                  onLogin={() =>
+                    router.push(
+                      `/login?redirect=${encodeURIComponent(`/trips/${trip.inviteCode || tripId}`)}`
+                    )
+                  }
+                  onJoin={handleJoinTrip}
+                  message="여행에 참여하면 기록과 정산 내역을 볼 수 있어요"
+                  subMessage="지출 내역, 정산 결과, 장소별 메모와 사진은 참여한 멤버에게만 공개됩니다."
+                />
+              </div>
+            </div>
+          ))}
       </div>
 
       <AddPlaceModal

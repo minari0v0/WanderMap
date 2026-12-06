@@ -17,6 +17,11 @@ public class ExpenseController {
         return ResponseEntity.ok(expenseService.getTripExpenses(tripId, SecurityUtils.getCurrentUserId()));
     }
 
+    @GetMapping("/settlement")
+    public ResponseEntity<TripSettlementResponse> getTripSettlement(@PathVariable Long tripId) {
+        return ResponseEntity.ok(expenseService.getTripSettlement(tripId, SecurityUtils.getCurrentUserId()));
+    }
+
     @PostMapping
     public ResponseEntity<TripExpenseSummaryResponse> addExpense(
             @PathVariable Long tripId,

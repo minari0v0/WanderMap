@@ -44,6 +44,13 @@ public class ExpenseService {
         return buildSummaryResponse(trip, expenses);
     }
 
+    public TripSettlementResponse getTripSettlement(Long tripId, Long userId) {
+        Trip trip = tripAccessGuard.requireMember(tripId, userId);
+        List<TripExpense> expenses = tripExpenseRepository.findByTripIdOrderByDayNumberAscCreatedAtAsc(tripId);
+        List<TripMember> tripMembers = tripMemberRepository.findByTrip(trip);
+        return calculateSettlement(tripMembers, expenses);
+    }
+
     @Transactional
     public TripExpenseSummaryResponse addExpense(Long tripId, CreateExpenseRequest req, Long userId) {
         Trip trip = tripAccessGuard.requireMember(tripId, userId);
@@ -417,6 +424,198 @@ public class ExpenseService {
     }
 
     private record PayerInfo(String payerType, User payerUser, String payerName) {}
+
+    private TripSettlementResponse calculateSettlement(List<TripMember> tripMembers, List<TripExpense> expenses) {
+        // 현재 멤버 프로필/순서 기준 맵 구성
+        Map<Long, MemberIdentity> currentMemberMap = new LinkedHashMap<>();
+        for (TripMember tm : tripMembers) {
+            if (tm.getUser() != null && tm.getUser().getId() != null) {
+                User u = tm.getUser();
+                currentMemberMap.put(
+                        u.getId(),
+                        new MemberIdentity(u.getId(), u.getNickname() != null ? u.getNickname() : "멤버", u.getProfileImage())
+                );
+            }
+        }
+        List<Long> currentMemberIds = new ArrayList<>(currentMemberMap.keySet());
+        int memberCount = Math.max(1, currentMemberIds.size());
+
+        Map<String, List<TripExpense>> memberExpensesByCurrency = new LinkedHashMap<>();
+        Map<String, Long> sharedTotals = new LinkedHashMap<>();
+        int unspecifiedCount = 0;
+
+        for (TripExpense e : expenses) {
+            long amount = e.getAmount() != null ? e.getAmount() : 0L;
+            if (amount <= 0) continue;
+            String currency = normalizeCurrency(e.getCurrency());
+            String payerType = normalizePayerType(e.getPayerType());
+
+            if (PAYER_MEMBER.equals(payerType)) {
+                memberExpensesByCurrency
+                        .computeIfAbsent(currency, k -> new ArrayList<>())
+                        .add(e);
+            } else if (PAYER_SHARED.equals(payerType)) {
+                sharedTotals.merge(currency, amount, Long::sum);
+            } else {
+                unspecifiedCount++;
+            }
+        }
+
+        Map<String, Long> sharedPerPerson = new LinkedHashMap<>();
+        for (Map.Entry<String, Long> entry : sharedTotals.entrySet()) {
+            sharedPerPerson.put(entry.getKey(), entry.getValue() / memberCount);
+        }
+
+        List<TripSettlementResponse.CurrencySettlement> byCurrency = new ArrayList<>();
+        for (Map.Entry<String, List<TripExpense>> entry : memberExpensesByCurrency.entrySet()) {
+            String currency = entry.getKey();
+            List<TripExpense> currencyExpenses = entry.getValue();
+
+            // 통화별 참여자(현재 멤버 + 과거/탈퇴 결제자) 누적 맵
+            Map<String, SettlementAccumulator> accMap = new LinkedHashMap<>();
+            for (MemberIdentity mi : currentMemberMap.values()) {
+                accMap.put("U:" + mi.userId, new SettlementAccumulator(mi.userId, mi.name, mi.profileImage));
+            }
+
+            long currencyTotal = 0L;
+            for (TripExpense e : currencyExpenses) {
+                long amount = e.getAmount();
+                currencyTotal += amount;
+
+                // 1) 결제자(paid) 반영 — 탈퇴/이탈 멤버는 payerName 스냅샷으로 보존
+                Long payerUserId = e.getPayerUser() != null ? e.getPayerUser().getId() : null;
+                String payerLabel = resolvePayerLabel(e, PAYER_MEMBER);
+                String payerProfile = e.getPayerUser() != null ? e.getPayerUser().getProfileImage() : null;
+                String payerKey = payerUserId != null ? "U:" + payerUserId : "N:" + payerLabel;
+                SettlementAccumulator payerAcc = accMap.computeIfAbsent(
+                        payerKey,
+                        k -> new SettlementAccumulator(payerUserId, payerLabel, payerProfile)
+                );
+                payerAcc.paid += amount;
+
+                // 2) 분담 대상(owed) 계산 — 비어 있으면 현재 전체 멤버로 간주
+                List<Long> participantIds = (e.getParticipantUserIds() != null && !e.getParticipantUserIds().isEmpty())
+                        ? new ArrayList<>(e.getParticipantUserIds())
+                        : currentMemberIds;
+                if (participantIds.isEmpty()) {
+                    // 멤버가 모두 없는 예외 상황이면 결제자 본인 부담으로 처리해 Σnet = 0 유지
+                    payerAcc.owed += amount;
+                    continue;
+                }
+
+                int count = participantIds.size();
+                long baseShare = amount / count;
+                long remainder = amount % count;
+
+                for (int i = 0; i < count; i++) {
+                    Long pid = participantIds.get(i);
+                    long share = baseShare + (i < remainder ? 1L : 0L);
+                    MemberIdentity identity = currentMemberMap.get(pid);
+                    String pKey = "U:" + pid;
+                    SettlementAccumulator pAcc = accMap.computeIfAbsent(
+                            pKey,
+                            k -> new SettlementAccumulator(
+                                    pid,
+                                    identity != null ? identity.name : "이전 멤버",
+                                    identity != null ? identity.profileImage : null
+                            )
+                    );
+                    pAcc.owed += share;
+                }
+            }
+
+            List<TripSettlementResponse.MemberBalance> memberBalances = new ArrayList<>();
+            List<NetEntry> creditors = new ArrayList<>();
+            List<NetEntry> debtors = new ArrayList<>();
+
+            for (SettlementAccumulator acc : accMap.values()) {
+                long net = acc.paid - acc.owed;
+                memberBalances.add(TripSettlementResponse.MemberBalance.builder()
+                        .userId(acc.userId)
+                        .name(acc.name)
+                        .profileImage(acc.profileImage)
+                        .paid(acc.paid)
+                        .owed(acc.owed)
+                        .net(net)
+                        .build());
+
+                if (net > 0) {
+                    creditors.add(new NetEntry(acc.userId, acc.name, net));
+                } else if (net < 0) {
+                    debtors.add(new NetEntry(acc.userId, acc.name, -net));
+                }
+            }
+
+            // Greedy 최소 송금 매칭: 가장 많이 받을 사람 <-> 가장 많이 보낼 사람
+            List<TripSettlementResponse.TransferItem> transfers = new ArrayList<>();
+            while (!creditors.isEmpty() && !debtors.isEmpty()) {
+                creditors.sort((a, b) -> Long.compare(b.remaining, a.remaining));
+                debtors.sort((a, b) -> Long.compare(b.remaining, a.remaining));
+
+                NetEntry creditor = creditors.get(0);
+                NetEntry debtor = debtors.get(0);
+                long transferAmount = Math.min(creditor.remaining, debtor.remaining);
+
+                if (transferAmount > 0) {
+                    transfers.add(TripSettlementResponse.TransferItem.builder()
+                            .fromUserId(debtor.userId)
+                            .fromName(debtor.name)
+                            .toUserId(creditor.userId)
+                            .toName(creditor.name)
+                            .amount(transferAmount)
+                            .currency(currency)
+                            .build());
+                }
+
+                creditor.remaining -= transferAmount;
+                debtor.remaining -= transferAmount;
+                if (creditor.remaining == 0) creditors.remove(0);
+                if (debtor.remaining == 0) debtors.remove(0);
+            }
+
+            byCurrency.add(TripSettlementResponse.CurrencySettlement.builder()
+                    .currency(currency)
+                    .totalAmount(currencyTotal)
+                    .members(memberBalances)
+                    .transfers(transfers)
+                    .build());
+        }
+
+        return TripSettlementResponse.builder()
+                .byCurrency(byCurrency)
+                .sharedTotals(sharedTotals)
+                .sharedPerPerson(sharedPerPerson)
+                .unspecifiedCount(unspecifiedCount)
+                .build();
+    }
+
+    private record MemberIdentity(Long userId, String name, String profileImage) {}
+
+    private static final class SettlementAccumulator {
+        private final Long userId;
+        private final String name;
+        private final String profileImage;
+        private long paid;
+        private long owed;
+
+        private SettlementAccumulator(Long userId, String name, String profileImage) {
+            this.userId = userId;
+            this.name = name;
+            this.profileImage = profileImage;
+        }
+    }
+
+    private static final class NetEntry {
+        private final Long userId;
+        private final String name;
+        private long remaining;
+
+        private NetEntry(Long userId, String name, long remaining) {
+            this.userId = userId;
+            this.name = name;
+            this.remaining = remaining;
+        }
+    }
 
     private static final class MemberAccumulator {
         private final Long userId;

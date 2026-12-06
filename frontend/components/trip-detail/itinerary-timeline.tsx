@@ -64,6 +64,10 @@ export interface ItineraryTimelineProps {
   onAddExpense?: (payload: CreateExpensePayload) => Promise<void> | void
   onDeleteExpense?: (expenseId: number) => Promise<void> | void
   readOnly?: boolean
+  guestMode?: "unauthenticated" | "non-member" | null
+  isJoining?: boolean
+  onGuestLogin?: () => void
+  onGuestJoin?: () => void
   totalDays?: number
 }
 
@@ -104,6 +108,10 @@ export function ItineraryTimeline({
   onAddExpense,
   onDeleteExpense,
   readOnly = false,
+  guestMode = null,
+  isJoining = false,
+  onGuestLogin,
+  onGuestJoin,
   totalDays = 3,
 }: ItineraryTimelineProps) {
   const [isEditMode, setIsEditMode] = useState(false)
@@ -507,6 +515,10 @@ export function ItineraryTimeline({
             place={selectedPlace}
             dayNumber={activeDay}
             readOnly={readOnly}
+            guestMode={guestMode}
+            isJoining={isJoining}
+            onGuestLogin={onGuestLogin}
+            onGuestJoin={onGuestJoin}
             activeTab={detailTab}
             onChangeTab={onChangeDetailTab}
             onBackToList={onCloseDetailView}

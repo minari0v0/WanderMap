@@ -350,7 +350,7 @@ export function MembersBox({
         })}
       </div>
 
-      {/* 2. '공유' 드롭다운 토글 버튼 */}
+      {/* 2. '공유' 드롭다운 토글 버튼 (링크 복사는 드롭다운 하단에서 제공) */}
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
@@ -361,20 +361,6 @@ export function MembersBox({
       >
         <Users className="size-4 text-[#1A9E7A]" />
         <span>공유</span>
-      </button>
-
-      {/* 3. 원클릭 링크 복사 아이콘 버튼 */}
-      <button
-        type="button"
-        onClick={handleCopyInviteLink}
-        className={`flex size-9 items-center justify-center rounded-xl border transition cursor-pointer ${copied
-          ? "border-[#1A9E7A] bg-[#1A9E7A] text-white"
-          : "border-[#E2E2DA] bg-[#F8F8F6] hover:border-[#1A9E7A] hover:bg-[#EDFAF4] text-[#27272A] hover:text-[#1A9E7A]"
-          }`}
-        title="초대 링크 바로 복사"
-        aria-label="초대 링크 바로 복사"
-      >
-        {copied ? <Check className="size-4" /> : <Link2 className="size-4" />}
       </button>
 
       {/* 4. 클릭 시 열리는 함께하는 멤버 단일 리스트 팝오버 (접속 중 멤버 상단 정렬 + 초록 점 표시) */}

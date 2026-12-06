@@ -33,12 +33,17 @@ import type { UpdatePlaceDiaryPayload } from "@/lib/trip-service"
 import { uploadImageToCloudinary } from "@/lib/cloudinary"
 import { TimePicker } from "@/components/ui/time-picker"
 import { UserAvatar } from "@/components/ui/user-avatar"
+import { GuestLockNotice } from "@/components/trip-detail/guest-lock-notice"
 import { showToast } from "@/components/ui/system-alert"
 
 export interface PlaceDiaryPanelProps {
   place: EnrichedPlace | null
   dayNumber: number
   readOnly?: boolean
+  guestMode?: "unauthenticated" | "non-member" | null
+  isJoining?: boolean
+  onGuestLogin?: () => void
+  onGuestJoin?: () => void
   activeTab?: "info" | "diary"
   onChangeTab?: (tab: "info" | "diary") => void
   onBackToList: () => void
@@ -1257,6 +1262,10 @@ export function PlaceDiaryPanel({
   place,
   dayNumber,
   readOnly = false,
+  guestMode = null,
+  isJoining = false,
+  onGuestLogin,
+  onGuestJoin,
   activeTab,
   onChangeTab,
   onBackToList,
@@ -2312,10 +2321,19 @@ export function PlaceDiaryPanel({
                       <div className="relative space-y-2">
                         <div className="flex items-center justify-between pb-1.5 border-b border-[#F0F0EA]">
                           <span className="text-[11px] font-extrabold text-[#71717A]">
-                            투표 현황 ({(place.voters || []).length}명)
+                            투표 현황{!readOnly ? ` (${(place.voters || []).length}명)` : ""}
                           </span>
                         </div>
-                        {!place.voters || place.voters.length === 0 ? (
+                        {readOnly ? (
+                          <GuestLockNotice
+                            compact
+                            mode={guestMode}
+                            isJoining={isJoining}
+                            onLogin={onGuestLogin}
+                            onJoin={onGuestJoin}
+                            message="참여한 멤버만 투표자를 볼 수 있어요"
+                          />
+                        ) : !place.voters || place.voters.length === 0 ? (
                           <p className="py-3 text-center text-xs font-medium text-[#A1A1AA]">
                             아직 투표한 멤버가 없습니다.
                           </p>
@@ -2478,13 +2496,18 @@ export function PlaceDiaryPanel({
                     onClickImage={(url) => setPreviewPhotoUrl(url)}
                   />
                 </div>
+              ) : readOnly ? (
+                <GuestLockNotice
+                  mode={guestMode}
+                  isJoining={isJoining}
+                  onLogin={onGuestLogin}
+                  onJoin={onGuestJoin}
+                  message="여행에 참여하면 함께 남긴 기록을 볼 수 있어요"
+                  subMessage="메모, 사진, 지출 등 기록 정보는 참여한 멤버에게만 공개됩니다."
+                />
               ) : (
                 <div
                   onClick={() => {
-                    if (readOnly) {
-                      showToast("로그인이 필요한 기능입니다.", "warning")
-                      return
-                    }
                     resetHistory(markdownToLiveBlocks(combinedViewContent))
                     setIsEditing(true)
                     focusLineAt(0, "end")

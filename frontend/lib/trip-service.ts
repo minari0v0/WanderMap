@@ -238,6 +238,38 @@ export interface UpdateExpensePayload {
   participantUserIds?: number[]
 }
 
+export interface SettlementMemberBalance {
+  userId: number | null
+  name: string
+  profileImage?: string | null
+  paid: number
+  owed: number
+  net: number
+}
+
+export interface SettlementTransferItem {
+  fromUserId: number | null
+  fromName: string
+  toUserId: number | null
+  toName: string
+  amount: number
+  currency: string
+}
+
+export interface CurrencySettlement {
+  currency: string
+  totalAmount: number
+  members: SettlementMemberBalance[]
+  transfers: SettlementTransferItem[]
+}
+
+export interface TripSettlementResponse {
+  byCurrency: CurrencySettlement[]
+  sharedTotals: Record<string, number>
+  sharedPerPerson: Record<string, number>
+  unspecifiedCount: number
+}
+
 export interface PresenceViewer {
   viewerKey: string
   guest: boolean
@@ -471,6 +503,13 @@ export const tripService = {
   ): Promise<TripExpenseSummaryResponse> => {
     const response = await apiClient.delete<TripExpenseSummaryResponse>(
       `/api/trips/${tripId}/expenses/${expenseId}`
+    )
+    return response.data
+  },
+
+  getSettlement: async (tripId: number): Promise<TripSettlementResponse> => {
+    const response = await apiClient.get<TripSettlementResponse>(
+      `/api/trips/${tripId}/expenses/settlement`
     )
     return response.data
   },
