@@ -2,8 +2,12 @@ package com.wandermap.wandermap.domain.expense;
 
 import com.wandermap.wandermap.domain.auth.User;
 import com.wandermap.wandermap.domain.auth.UserRepository;
+import com.wandermap.wandermap.domain.itinerary.ItineraryPlace;
+import com.wandermap.wandermap.domain.itinerary.ItineraryPlaceRepository;
 import com.wandermap.wandermap.domain.trip.Trip;
 import com.wandermap.wandermap.domain.trip.TripAccessGuard;
+import com.wandermap.wandermap.domain.trip.TripMember;
+import com.wandermap.wandermap.domain.trip.TripMemberRepository;
 import com.wandermap.wandermap.global.exception.NotFoundException;
 import com.wandermap.wandermap.global.exception.UnauthorizedException;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +34,8 @@ public class ExpenseService {
 
     private final TripExpenseRepository tripExpenseRepository;
     private final TripAccessGuard tripAccessGuard;
+    private final TripMemberRepository tripMemberRepository;
+    private final ItineraryPlaceRepository itineraryPlaceRepository;
     private final UserRepository userRepository;
 
     public TripExpenseSummaryResponse getTripExpenses(Long tripId, Long userId) {
@@ -49,47 +55,98 @@ public class ExpenseService {
         if (req.getDayNumber() == null || req.getDayNumber() < 1) {
             throw new IllegalArgumentException("유효한 일차(Day)를 입력해 주세요.");
         }
-        if (req.getTitle() == null || req.getTitle().isBlank()) {
-            throw new IllegalArgumentException("지출 항목명을 입력해 주세요.");
-        }
-        String trimmedTitle = req.getTitle().trim();
-        if (trimmedTitle.length() > 120) {
-            throw new IllegalArgumentException("지출 항목명은 120자 이하로 입력해 주세요.");
-        }
         if (req.getAmount() == null || req.getAmount() <= 0) {
             throw new IllegalArgumentException("지출 금액은 1원 이상이어야 합니다.");
         }
 
-        String currency = normalizeCurrency(req.getCurrency());
-        String payerType = normalizePayerType(req.getPayerType());
-        User payerUser = null;
-        String payerName = null;
-
-        if (PAYER_MEMBER.equals(payerType)) {
-            if (req.getPayerUserId() != null) {
-                payerUser = userRepository.findById(req.getPayerUserId())
-                        .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 결제자입니다. ID: " + req.getPayerUserId()));
-                payerName = truncate(payerUser.getNickname(), 60);
-            } else if (req.getPayerName() != null && !req.getPayerName().isBlank()) {
-                payerName = truncate(req.getPayerName().trim(), 60);
-            }
-        } else if (req.getPayerName() != null && !req.getPayerName().isBlank()) {
-            payerName = truncate(req.getPayerName().trim(), 60);
+        ItineraryPlace linkedPlace = null;
+        if (req.getItineraryPlaceId() != null) {
+            linkedPlace = requireTripPlace(tripId, req.getItineraryPlaceId());
         }
+
+        String resolvedTitle = resolveExpenseTitle(linkedPlace, req.getTitle());
+        String currency = normalizeCurrency(req.getCurrency());
+        PayerInfo payer = resolvePayer(req.getPayerType(), req.getPayerUserId(), req.getPayerName());
+        Set<Long> participants = resolveParticipants(trip, req.getParticipantUserIds(), true);
 
         TripExpense expense = TripExpense.builder()
                 .trip(trip)
                 .dayNumber(req.getDayNumber())
-                .title(trimmedTitle)
+                .itineraryPlace(linkedPlace)
+                .title(resolvedTitle)
                 .amount(req.getAmount())
                 .currency(currency)
-                .payerType(payerType)
-                .payerUser(payerUser)
-                .payerName(payerName)
+                .payerType(payer.payerType)
+                .payerUser(payer.payerUser)
+                .payerName(payer.payerName)
+                .participantUserIds(participants)
                 .createdBy(creator)
                 .build();
 
         tripExpenseRepository.saveAndFlush(expense);
+        return buildSummaryResponse(trip, tripExpenseRepository.findByTripIdOrderByDayNumberAscCreatedAtAsc(tripId));
+    }
+
+    @Transactional
+    public TripExpenseSummaryResponse updateExpense(
+            Long tripId,
+            Long expenseId,
+            UpdateExpenseRequest req,
+            Long userId
+    ) {
+        Trip trip = tripAccessGuard.requireMember(tripId, userId);
+        if (req == null) {
+            throw new IllegalArgumentException("수정할 지출 정보를 입력해 주세요.");
+        }
+
+        TripExpense expense = tripExpenseRepository.findById(expenseId)
+                .orElseThrow(() -> new NotFoundException("존재하지 않는 지출 내역입니다. ID: " + expenseId));
+
+        if (expense.getTrip() == null || !tripId.equals(expense.getTrip().getId())) {
+            throw new NotFoundException("해당 여행 방의 지출 내역이 아닙니다.");
+        }
+
+        if (Boolean.TRUE.equals(req.getClearItineraryPlace())) {
+            expense.updateItineraryPlace(null);
+        } else if (req.getItineraryPlaceId() != null) {
+            ItineraryPlace linkedPlace = requireTripPlace(tripId, req.getItineraryPlaceId());
+            expense.updateItineraryPlace(linkedPlace);
+        }
+
+        if (req.getTitle() != null) {
+            String trimmed = req.getTitle().trim();
+            if (trimmed.isEmpty()) {
+                throw new IllegalArgumentException("지출 항목명을 입력해 주세요.");
+            }
+            if (trimmed.length() > 120) {
+                throw new IllegalArgumentException("지출 항목명은 120자 이하로 입력해 주세요.");
+            }
+            expense.updateTitle(trimmed);
+        }
+
+        if (req.getAmount() != null) {
+            if (req.getAmount() <= 0) {
+                throw new IllegalArgumentException("지출 금액은 1원 이상이어야 합니다.");
+            }
+            expense.updateAmount(req.getAmount());
+        }
+
+        if (req.getCurrency() != null && !req.getCurrency().isBlank()) {
+            expense.updateCurrency(normalizeCurrency(req.getCurrency()));
+        }
+
+        if (req.getPayerType() != null || req.getPayerUserId() != null || req.getPayerName() != null) {
+            String nextType = req.getPayerType() != null ? req.getPayerType() : expense.getPayerType();
+            PayerInfo payer = resolvePayer(nextType, req.getPayerUserId(), req.getPayerName());
+            expense.updatePayer(payer.payerType, payer.payerUser, payer.payerName);
+        }
+
+        if (req.getParticipantUserIds() != null) {
+            Set<Long> participants = resolveParticipants(trip, req.getParticipantUserIds(), false);
+            expense.updateParticipants(participants);
+        }
+
+        tripExpenseRepository.flush();
         return buildSummaryResponse(trip, tripExpenseRepository.findByTripIdOrderByDayNumberAscCreatedAtAsc(tripId));
     }
 
@@ -107,6 +164,80 @@ public class ExpenseService {
         tripExpenseRepository.delete(expense);
         tripExpenseRepository.flush();
         return buildSummaryResponse(trip, tripExpenseRepository.findByTripIdOrderByDayNumberAscCreatedAtAsc(tripId));
+    }
+
+    private ItineraryPlace requireTripPlace(Long tripId, Long itineraryPlaceId) {
+        ItineraryPlace item = itineraryPlaceRepository.findById(itineraryPlaceId)
+                .orElseThrow(() -> new NotFoundException("존재하지 않는 일정 장소입니다."));
+        if (item.getDay() == null || item.getDay().getTrip() == null
+                || !tripId.equals(item.getDay().getTrip().getId())) {
+            throw new NotFoundException("해당 여행 방에 속하지 않는 일정 장소입니다.");
+        }
+        return item;
+    }
+
+    private String resolveExpenseTitle(ItineraryPlace linkedPlace, String rawTitle) {
+        String trimmedMemo = rawTitle != null ? rawTitle.trim() : "";
+        if (linkedPlace != null) {
+            String placeName = (linkedPlace.getPlace() != null
+                    && linkedPlace.getPlace().getName() != null
+                    && !linkedPlace.getPlace().getName().isBlank())
+                    ? linkedPlace.getPlace().getName().trim()
+                    : "장소";
+            String combined = trimmedMemo.isEmpty() ? placeName : placeName + " · " + trimmedMemo;
+            return truncate(combined, 120);
+        }
+        if (trimmedMemo.isEmpty()) {
+            throw new IllegalArgumentException("지출 항목명을 입력해 주세요.");
+        }
+        if (trimmedMemo.length() > 120) {
+            throw new IllegalArgumentException("지출 항목명은 120자 이하로 입력해 주세요.");
+        }
+        return trimmedMemo;
+    }
+
+    private Set<Long> resolveParticipants(Trip trip, List<Long> requestedIds, boolean defaultToAllWhenEmpty) {
+        Set<Long> memberUserIds = tripMemberRepository.findByTrip(trip).stream()
+                .map(TripMember::getUser)
+                .filter(Objects::nonNull)
+                .map(User::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+
+        if (requestedIds == null || (requestedIds.isEmpty() && defaultToAllWhenEmpty)) {
+            return memberUserIds;
+        }
+        if (requestedIds.isEmpty()) {
+            throw new IllegalArgumentException("분담 멤버를 1명 이상 선택해 주세요.");
+        }
+
+        Set<Long> resolved = new LinkedHashSet<>();
+        for (Long uid : requestedIds) {
+            if (uid == null || !memberUserIds.contains(uid)) {
+                throw new IllegalArgumentException("해당 여행의 멤버만 분담 대상으로 지정할 수 있습니다. userId=" + uid);
+            }
+            resolved.add(uid);
+        }
+        return resolved;
+    }
+
+    private PayerInfo resolvePayer(String rawPayerType, Long payerUserId, String rawPayerName) {
+        String payerType = normalizePayerType(rawPayerType);
+        User payerUser = null;
+        String payerName = null;
+
+        if (PAYER_MEMBER.equals(payerType)) {
+            if (payerUserId != null) {
+                payerUser = userRepository.findById(payerUserId)
+                        .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 결제자입니다. ID: " + payerUserId));
+                payerName = truncate(payerUser.getNickname(), 60);
+            } else if (rawPayerName != null && !rawPayerName.isBlank()) {
+                payerName = truncate(rawPayerName.trim(), 60);
+            }
+        } else if (rawPayerName != null && !rawPayerName.isBlank()) {
+            payerName = truncate(rawPayerName.trim(), 60);
+        }
+        return new PayerInfo(payerType, payerUser, payerName);
     }
 
     private TripExpenseSummaryResponse buildSummaryResponse(Trip trip, List<TripExpense> expenses) {
@@ -153,6 +284,11 @@ public class ExpenseService {
                 String payerType = normalizePayerType(e.getPayerType());
                 Long payerUserId = e.getPayerUser() != null ? e.getPayerUser().getId() : null;
                 String payerLabel = resolvePayerLabel(e, payerType);
+                Long linkedPlaceId = e.getItineraryPlace() != null ? e.getItineraryPlace().getId() : null;
+                Integer linkedVisitOrder = e.getItineraryPlace() != null ? e.getItineraryPlace().getVisitOrder() : null;
+                List<Long> participantIds = e.getParticipantUserIds() != null
+                        ? new ArrayList<>(e.getParticipantUserIds())
+                        : Collections.emptyList();
 
                 dayTotal += amount;
                 dayTotalsByCurrency.merge(currency, amount, Long::sum);
@@ -176,12 +312,15 @@ public class ExpenseService {
                 items.add(TripExpenseSummaryResponse.ExpenseItem.builder()
                         .id(e.getId())
                         .dayNumber(e.getDayNumber())
+                        .itineraryPlaceId(linkedPlaceId)
+                        .placeVisitOrder(linkedVisitOrder)
                         .title(e.getTitle())
                         .amount(amount)
                         .currency(currency)
                         .payerType(payerType)
                         .payerUserId(payerUserId)
                         .payerLabel(payerLabel)
+                        .participantUserIds(participantIds)
                         .createdById(e.getCreatedBy() != null ? e.getCreatedBy().getId() : null)
                         .createdAt(e.getCreatedAt())
                         .build());
@@ -276,6 +415,8 @@ public class ExpenseService {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new UnauthorizedException("로그인이 필요한 기능입니다."));
     }
+
+    private record PayerInfo(String payerType, User payerUser, String payerName) {}
 
     private static final class MemberAccumulator {
         private final Long userId;

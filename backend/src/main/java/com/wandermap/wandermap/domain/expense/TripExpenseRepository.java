@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 
 public interface TripExpenseRepository extends JpaRepository<TripExpense, Long> {
@@ -20,4 +21,12 @@ public interface TripExpenseRepository extends JpaRepository<TripExpense, Long> 
     @Modifying
     @Query("UPDATE TripExpense e SET e.createdBy = null WHERE e.createdBy.id = :userId")
     void clearCreatedByByUserId(@Param("userId") Long userId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE TripExpense e SET e.itineraryPlace = null WHERE e.itineraryPlace.id = :itineraryPlaceId")
+    void clearItineraryPlaceByItineraryPlaceId(@Param("itineraryPlaceId") Long itineraryPlaceId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE TripExpense e SET e.itineraryPlace = null WHERE e.itineraryPlace.id IN :itineraryPlaceIds")
+    void clearItineraryPlaceByItineraryPlaceIdIn(@Param("itineraryPlaceIds") Collection<Long> itineraryPlaceIds);
 }

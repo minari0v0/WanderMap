@@ -42,12 +42,15 @@ public class TripExpenseSummaryResponse {
     public static class ExpenseItem {
         private Long id;
         private int dayNumber;
+        private Long itineraryPlaceId;
+        private Integer placeVisitOrder;
         private String title;
         private long amount;
         private String currency;
         private String payerType;
         private Long payerUserId;
         private String payerLabel;
+        private List<Long> participantUserIds;
         private Long createdById;
         private LocalDateTime createdAt;
     }

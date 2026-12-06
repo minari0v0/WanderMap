@@ -26,6 +26,7 @@ import {
   X,
   Loader2,
   Plus,
+  Wallet,
 } from "lucide-react"
 import type { EnrichedPlace } from "@/components/trip-detail/itinerary-timeline"
 import type { UpdatePlaceDiaryPayload } from "@/lib/trip-service"
@@ -43,6 +44,7 @@ export interface PlaceDiaryPanelProps {
   onBackToList: () => void
   onVote?: (id: string, dir: "up" | "down") => void
   onSaveDiary?: (placeId: string, payload: UpdatePlaceDiaryPayload) => Promise<void>
+  onAddExpenseForPlace?: (placeId: number) => void
 }
 
 type LineBlockType =
@@ -1260,6 +1262,7 @@ export function PlaceDiaryPanel({
   onBackToList,
   onVote,
   onSaveDiary,
+  onAddExpenseForPlace,
 }: PlaceDiaryPanelProps) {
   const [internalTab, setInternalTab] = useState<"info" | "diary">("info")
   const [isEditing, setIsEditing] = useState(false)
@@ -2363,15 +2366,28 @@ export function PlaceDiaryPanel({
                 <div />
               )}
 
-              <a
-                href={googleMapsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E2E2DA] bg-[#FBFBF9] hover:border-[#1A9E7A] hover:bg-[#EDFAF4] text-xs font-extrabold text-[#18181B] hover:text-[#1A9E7A] transition"
+              <div className="flex items-center gap-1.5">
+                {!readOnly && onAddExpenseForPlace && /^\d+$/.test(place.id) && (
+                  <button
+                    type="button"
+                    onClick={() => onAddExpenseForPlace(Number(place.id))}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#1A9E7A]/35 bg-[#EDFAF4] hover:bg-[#DCF4E8] text-xs font-extrabold text-[#148466] transition cursor-pointer"
+                  >
+                    <Wallet className="size-3.5" />
+                    <span>이 장소에서 지출 추가</span>
+                  </button>
+                )}
+
+                <a
+                  href={googleMapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E2E2DA] bg-[#FBFBF9] hover:border-[#1A9E7A] hover:bg-[#EDFAF4] text-xs font-extrabold text-[#18181B] hover:text-[#1A9E7A] transition"
               >
-                <ExternalLink className="size-3.5 text-[#1A9E7A]" />
-                <span>Google Maps에서 보기</span>
-              </a>
+                  <ExternalLink className="size-3.5 text-[#1A9E7A]" />
+                  <span>Google Maps에서 보기</span>
+                </a>
+              </div>
             </div>
 
             {/* 구조화된 장소 요약 카드 */}

@@ -109,6 +109,7 @@ export function ItineraryTimeline({
   const [isEditMode, setIsEditMode] = useState(false)
   const [openTimePlaceId, setOpenTimePlaceId] = useState<string | null>(null)
   const [isExpenseOpen, setIsExpenseOpen] = useState(false)
+  const [preselectedExpensePlaceId, setPreselectedExpensePlaceId] = useState<number | null>(null)
 
   // 하단 장소 직접 추가 폼 상태
   const [isAddingPlace, setIsAddingPlace] = useState(false)
@@ -226,6 +227,15 @@ export function ItineraryTimeline({
           <DayExpenseBar
             activeDay={activeDay}
             daySummary={currentDayExpense}
+            dayPlaces={places
+              .filter((p) => /^\d+$/.test(p.id))
+              .map((p, idx) => ({
+                id: Number(p.id),
+                order: p.order || idx + 1,
+                name: p.name,
+              }))}
+            initialSelectedPlaceId={preselectedExpensePlaceId}
+            onClearInitialPlace={() => setPreselectedExpensePlaceId(null)}
             tripTotalAmount={expenseSummary?.tripTotalAmount ?? 0}
             tripTotalsByCurrency={expenseSummary?.tripTotalsByCurrency}
             members={tripMembers}
@@ -502,6 +512,13 @@ export function ItineraryTimeline({
             onBackToList={onCloseDetailView}
             onVote={onVote}
             onSaveDiary={onUpdatePlaceDiary}
+            onAddExpenseForPlace={(placeId) => {
+              onCloseDetailView()
+              setPreselectedExpensePlaceId(placeId)
+              setIsExpenseOpen(true)
+              setOpenTimePlaceId(null)
+              setIsEditMode(false)
+            }}
           />
         </div>
       </div>

@@ -25,6 +25,15 @@ public class ExpenseController {
         return ResponseEntity.ok(expenseService.addExpense(tripId, request, SecurityUtils.getCurrentUserId()));
     }
 
+    @PatchMapping("/{expenseId}")
+    public ResponseEntity<TripExpenseSummaryResponse> updateExpense(
+            @PathVariable Long tripId,
+            @PathVariable Long expenseId,
+            @RequestBody UpdateExpenseRequest request
+    ) {
+        return ResponseEntity.ok(expenseService.updateExpense(tripId, expenseId, request, SecurityUtils.getCurrentUserId()));
+    }
+
     @DeleteMapping("/{expenseId}")
     public ResponseEntity<TripExpenseSummaryResponse> deleteExpense(
             @PathVariable Long tripId,

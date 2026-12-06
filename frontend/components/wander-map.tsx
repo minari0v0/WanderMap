@@ -20,7 +20,7 @@ import {
   type PlaceSearchItem,
 } from "@/lib/trip-service"
 import { authService, type UserResponse } from "@/lib/auth-service"
-import { showToast } from "@/components/ui/system-alert"
+import { showConfirm, showToast } from "@/components/ui/system-alert"
 import { UserAvatar } from "@/components/ui/user-avatar"
 import { useRouter } from "next/navigation"
 import {
@@ -673,13 +673,43 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
       return
     }
     if (!trip || !/^\d+$/.test(placeId)) return
-    try {
-      const updated = await tripService.deletePlace(trip.id, Number(placeId), currentUser.id)
-      setItinerary(updated)
-      showToast("장소가 삭제되었습니다.", "success")
-    } catch {
-      showToast("장소 삭제에 실패했습니다.", "error")
-    }
+    const numericPlaceId = Number(placeId)
+    const targetPlace = places.find((p) => p.id === placeId)
+    const linkedExpenseCount = (expenseSummary?.days || []).reduce(
+      (sum, d) =>
+        sum + d.items.filter((item) => item.itineraryPlaceId === numericPlaceId).length,
+      0
+    )
+
+    const confirmMessage =
+      linkedExpenseCount > 0
+        ? `'${targetPlace?.name || "이 장소"}'를 일정에서 삭제할까요?\n이 장소에 연결된 지출 ${linkedExpenseCount}건은 기록에 남아요.`
+        : `'${targetPlace?.name || "이 장소"}'를 일정에서 삭제할까요?`
+
+    showConfirm(
+      confirmMessage,
+      async () => {
+        try {
+          const updated = await tripService.deletePlace(trip.id, numericPlaceId, currentUser.id)
+          setItinerary(updated)
+          if (linkedExpenseCount > 0) {
+            tripService
+              .getExpenses(trip.id)
+              .then((refreshed) => setExpenseSummary(refreshed))
+              .catch(() => {})
+          }
+          showToast("장소가 삭제되었습니다.", "success")
+        } catch {
+          showToast("장소 삭제에 실패했습니다.", "error")
+        }
+      },
+      {
+        title: "장소 삭제",
+        confirmText: "삭제",
+        cancelText: "취소",
+        type: "warning",
+      }
+    )
   }
 
   if (loading) {

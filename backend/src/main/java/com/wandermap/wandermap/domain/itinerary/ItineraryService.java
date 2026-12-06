@@ -2,6 +2,7 @@ package com.wandermap.wandermap.domain.itinerary;
 
 import com.wandermap.wandermap.domain.auth.User;
 import com.wandermap.wandermap.domain.auth.UserRepository;
+import com.wandermap.wandermap.domain.expense.TripExpenseRepository;
 import com.wandermap.wandermap.domain.trip.SharedTripResponse;
 import com.wandermap.wandermap.domain.trip.Trip;
 import com.wandermap.wandermap.domain.trip.TripAccessGuard;
@@ -32,6 +33,7 @@ public class ItineraryService {
     private final ItineraryDayRepository itineraryDayRepository;
     private final ItineraryPlaceRepository itineraryPlaceRepository;
     private final PlaceVoteRepository placeVoteRepository;
+    private final TripExpenseRepository tripExpenseRepository;
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
 
@@ -273,8 +275,9 @@ public class ItineraryService {
             List<ItineraryPlace> oldPlaces = itineraryPlaceRepository.findByDayIdInOrderByVisitOrderAsc(dayIds);
             if (!oldPlaces.isEmpty()) {
                 List<Long> oldPlaceIds = oldPlaces.stream().map(ItineraryPlace::getId).toList();
+                tripExpenseRepository.clearItineraryPlaceByItineraryPlaceIdIn(oldPlaceIds);
                 placeVoteRepository.deleteByItineraryPlaceIdIn(oldPlaceIds);
-                itineraryPlaceRepository.deleteAll(oldPlaces);
+                itineraryPlaceRepository.deleteAllById(oldPlaceIds);
             }
         }
 
@@ -330,8 +333,9 @@ public class ItineraryService {
         ItineraryPlace item = requireTripPlace(tripId, itineraryPlaceId);
 
         Long dayId = item.getDay().getId();
+        tripExpenseRepository.clearItineraryPlaceByItineraryPlaceId(itineraryPlaceId);
         placeVoteRepository.deleteByItineraryPlaceId(itineraryPlaceId);
-        itineraryPlaceRepository.delete(item);
+        itineraryPlaceRepository.deleteById(itineraryPlaceId);
 
         // 남은 장소를 방문 예정 시간 오름차순으로 재정렬 (1, 2, 3...)
         sortAndReindexDayPlaces(dayId);

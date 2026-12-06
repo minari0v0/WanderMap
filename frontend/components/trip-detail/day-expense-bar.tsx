@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useState, useMemo, useEffect, useRef } from "react"
-import { Wallet, ChevronDown, ChevronUp, Users, X } from "lucide-react"
+import { Wallet, ChevronDown, ChevronUp, Users, X, Plus } from "lucide-react"
 import type {
   ExpenseItem,
   MemberExpenseTotal,
@@ -12,9 +12,18 @@ import type {
 import { UserAvatar } from "@/components/ui/user-avatar"
 import { showToast } from "@/components/ui/system-alert"
 
+export interface DayPlaceOption {
+  id: number
+  order: number
+  name: string
+}
+
 export interface DayExpenseBarProps {
   activeDay: number
   daySummary?: DayExpenseSummary | null
+  dayPlaces?: DayPlaceOption[]
+  initialSelectedPlaceId?: number | null
+  onClearInitialPlace?: () => void
   tripTotalAmount: number
   tripTotalsByCurrency?: Record<string, number>
   members?: TripMemberItem[]
@@ -102,6 +111,9 @@ interface AvatarSummaryCard {
 export function DayExpenseBar({
   activeDay,
   daySummary,
+  dayPlaces = [],
+  initialSelectedPlaceId = null,
+  onClearInitialPlace,
   tripTotalAmount,
   tripTotalsByCurrency,
   members = [],
@@ -115,6 +127,7 @@ export function DayExpenseBar({
   const [internalExpanded, setInternalExpanded] = useState(false)
   const isExpanded = isOpen !== undefined ? isOpen : internalExpanded
 
+  const [selectedPlaceId, setSelectedPlaceId] = useState<number | null>(null)
   const [title, setTitle] = useState("")
   const [amountDigits, setAmountDigits] = useState("")
   const [currency, setCurrency] = useState<string>("KRW")
@@ -128,11 +141,40 @@ export function DayExpenseBar({
   const amountInputRef = useRef<HTMLInputElement | null>(null)
   const currencyMenuRef = useRef<HTMLDivElement | null>(null)
 
+  const selectedPlace = useMemo(
+    () => dayPlaces.find((p) => p.id === selectedPlaceId) ?? null,
+    [dayPlaces, selectedPlaceId]
+  )
+
+  const placeOrderById = useMemo(() => {
+    const map = new Map<number, number>()
+    for (const p of dayPlaces) {
+      map.set(p.id, p.order)
+    }
+    return map
+  }, [dayPlaces])
+
+  // 일차 변경 시 이전 일차 장소 선택 초기화
+  useEffect(() => {
+    setSelectedPlaceId(null)
+  }, [activeDay])
+
+  // 장소 상세 패널의 "이 장소에서 지출 추가" 진입 시 해당 장소 자동 선택
+  useEffect(() => {
+    if (initialSelectedPlaceId != null && isExpanded) {
+      setSelectedPlaceId(initialSelectedPlaceId)
+      onClearInitialPlace?.()
+      setTimeout(() => {
+        amountInputRef.current?.focus()
+      }, 60)
+    }
+  }, [initialSelectedPlaceId, isExpanded, onClearInitialPlace])
+
   const formattedAmountInput = amountDigits
     ? Number(amountDigits).toLocaleString()
     : ""
   const parsedAmountValue = amountDigits ? Number(amountDigits) : 0
-  const canSubmit = Boolean(title.trim() && parsedAmountValue > 0)
+  const canSubmit = Boolean((selectedPlace || title.trim()) && parsedAmountValue > 0)
 
   useEffect(() => {
     if (!isCurrencyMenuOpen) return
@@ -347,8 +389,8 @@ export function DayExpenseBar({
     const trimmedTitle = title.trim()
     const parsedAmount = Math.round(Number(amountDigits))
 
-    if (!trimmedTitle) {
-      showToast("항목명을 입력해 주세요.", "warning")
+    if (!selectedPlace && !trimmedTitle) {
+      showToast("항목명을 입력하거나 장소를 선택해 주세요.", "warning")
       return
     }
     if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
@@ -362,6 +404,7 @@ export function DayExpenseBar({
 
     const payload: CreateExpensePayload = {
       dayNumber: activeDay,
+      itineraryPlaceId: selectedPlace ? selectedPlace.id : null,
       title: trimmedTitle,
       amount: parsedAmount,
       currency,
@@ -538,12 +581,25 @@ export function DayExpenseBar({
                     const personSuffix =
                       item.payerType === "SHARED" ? "우리" : item.payerLabel
 
+                    const linkedOrder =
+                      item.itineraryPlaceId != null
+                        ? (item.placeVisitOrder ?? placeOrderById.get(item.itineraryPlaceId) ?? null)
+                        : null
+
                     return (
                       <li
                         key={item.id}
                         className="group flex items-center justify-between gap-3 py-2.5 text-sm"
                       >
-                        <div className="min-w-0 flex items-baseline gap-1.5">
+                        <div className="min-w-0 flex items-center gap-1.5">
+                          {linkedOrder != null && (
+                            <span
+                              className="inline-flex size-5 shrink-0 items-center justify-center rounded-full border-[1.8px] border-[#1A9E7A] bg-white text-[10px] font-black text-[#148466]"
+                              title={`${linkedOrder}번 일정 장소`}
+                            >
+                              {linkedOrder}
+                            </span>
+                          )}
                           <span className="font-bold text-[#18181B] truncate">
                             {item.title}
                           </span>
@@ -583,8 +639,60 @@ export function DayExpenseBar({
           {/* 하단 고정 2단 통합 입력 카드 */}
           <form
             onSubmit={handleSubmit}
-            className="border-t border-[#E2E2DA]/70 bg-white px-4 py-3 shrink-0"
+            className="border-t border-[#E2E2DA]/70 bg-white px-4 py-3 shrink-0 space-y-2"
           >
+            {/* 그날 일정 장소 연결 칩 줄 (지도 비활성 핀과 동일한 시각 언어) */}
+            {dayPlaces.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {dayPlaces.map((place) => {
+                  const isSelected = selectedPlaceId === place.id
+                  return (
+                    <button
+                      key={place.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedPlaceId(isSelected ? null : place.id)
+                        if (!isSelected) {
+                          amountInputRef.current?.focus()
+                        }
+                      }}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
+                        isSelected
+                          ? "border-[#1A9E7A] bg-[#EDFAF4] text-[#148466]"
+                          : "border-[#E2E2DA] bg-white text-[#52525B] hover:border-[#1A9E7A]/60 hover:text-[#18181B]"
+                      }`}
+                    >
+                      <span
+                        className={`inline-flex size-4.5 items-center justify-center rounded-full text-[10px] font-black ${
+                          isSelected
+                            ? "bg-[#1A9E7A] text-white"
+                            : "border-[1.8px] border-[#1A9E7A] bg-white text-[#148466]"
+                        }`}
+                      >
+                        {place.order}
+                      </span>
+                      <span className="max-w-[110px] truncate">{place.name}</span>
+                    </button>
+                  )
+                })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPlaceId(null)
+                    titleInputRef.current?.focus()
+                  }}
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
+                    selectedPlaceId === null
+                      ? "border-[#18181B] bg-[#18181B] text-white"
+                      : "border-[#E2E2DA] bg-[#F8F8F6] text-[#52525B] hover:border-[#18181B]/40"
+                  }`}
+                >
+                  <Plus className="size-3" />
+                  <span>직접 입력</span>
+                </button>
+              </div>
+            )}
+
             <div className="rounded-2xl border border-[#E2E2DA] bg-[#FBFBF9] focus-within:bg-white focus-within:border-[#1A9E7A] transition-colors">
               {selectedAvatarCard && (
                 <div className="flex items-center justify-between px-3.5 pt-2.5 pb-1">
@@ -619,7 +727,23 @@ export function DayExpenseBar({
                 </div>
               )}
 
-              <div className={selectedAvatarCard ? "px-3.5 pt-1 pb-2" : "px-3.5 pt-3 pb-2"}>
+              <div className={`${selectedAvatarCard ? "px-3.5 pt-1 pb-2" : "px-3.5 pt-3 pb-2"} flex items-center gap-2`}>
+                {selectedPlace && (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#1A9E7A]/40 bg-[#EDFAF4] pl-1 pr-2 py-0.5 text-xs font-extrabold text-[#148466]">
+                    <span className="inline-flex size-4 items-center justify-center rounded-full bg-[#1A9E7A] text-[9px] font-black text-white">
+                      {selectedPlace.order}
+                    </span>
+                    <span className="max-w-[96px] truncate">{selectedPlace.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPlaceId(null)}
+                      aria-label="장소 연결 해제"
+                      className="ml-0.5 text-[#148466]/70 hover:text-[#148466] cursor-pointer"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </span>
+                )}
                 <input
                   ref={titleInputRef}
                   type="text"
@@ -640,9 +764,9 @@ export function DayExpenseBar({
                       amountInputRef.current?.focus()
                     }
                   }}
-                  placeholder="지출 내용"
-                  aria-label="지출 내용"
-                  className="w-full bg-transparent text-sm font-semibold text-[#18181B] placeholder:text-[#A1A1AA] outline-none"
+                  placeholder={selectedPlace ? "메모 (선택)" : "지출 내용"}
+                  aria-label={selectedPlace ? "지출 메모" : "지출 내용"}
+                  className="w-full min-w-0 bg-transparent text-sm font-semibold text-[#18181B] placeholder:text-[#A1A1AA] outline-none"
                 />
               </div>
 

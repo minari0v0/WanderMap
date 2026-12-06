@@ -176,12 +176,15 @@ export interface UpdatePlaceDiaryPayload {
 export interface ExpenseItem {
   id: number
   dayNumber: number
+  itineraryPlaceId?: number | null
+  placeVisitOrder?: number | null
   title: string
   amount: number
   currency?: string
   payerType: "UNSPECIFIED" | "SHARED" | "MEMBER" | string
   payerUserId: number | null
   payerLabel: string
+  participantUserIds?: number[]
   createdById: number | null
   createdAt: string
 }
@@ -213,12 +216,26 @@ export interface TripExpenseSummaryResponse {
 
 export interface CreateExpensePayload {
   dayNumber: number
+  itineraryPlaceId?: number | null
   title: string
   amount: number
   currency?: string
   payerType?: "UNSPECIFIED" | "SHARED" | "MEMBER"
   payerUserId?: number
   payerName?: string
+  participantUserIds?: number[]
+}
+
+export interface UpdateExpensePayload {
+  title?: string
+  amount?: number
+  currency?: string
+  payerType?: "UNSPECIFIED" | "SHARED" | "MEMBER"
+  payerUserId?: number | null
+  payerName?: string | null
+  itineraryPlaceId?: number | null
+  clearItineraryPlace?: boolean
+  participantUserIds?: number[]
 }
 
 export interface PresenceViewer {
@@ -431,6 +448,18 @@ export const tripService = {
   ): Promise<TripExpenseSummaryResponse> => {
     const response = await apiClient.post<TripExpenseSummaryResponse>(
       `/api/trips/${tripId}/expenses`,
+      payload
+    )
+    return response.data
+  },
+
+  updateExpense: async (
+    tripId: number,
+    expenseId: number,
+    payload: UpdateExpensePayload
+  ): Promise<TripExpenseSummaryResponse> => {
+    const response = await apiClient.patch<TripExpenseSummaryResponse>(
+      `/api/trips/${tripId}/expenses/${expenseId}`,
       payload
     )
     return response.data
