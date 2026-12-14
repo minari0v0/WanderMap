@@ -1,0 +1,182 @@
+name: Deploy
+
+# GitHub > Actions > Deploy > "Run workflow" 버튼으로만 실행한다.
+# main 브랜치의 최신 커밋이 CI를 통과한 경우에만 배포가 진행된다.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 배포 대상
+        type: choice
+        options:
+          - all
+          - backend
+          - frontend
+        default: all
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    name: CI 통과 확인
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.ci.outputs.sha }}
+    steps:
+      - name: main 브랜치인지 확인
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::main 브랜치에서만 배포할 수 있습니다. (선택한 브랜치: ${GITHUB_REF#refs/heads/})"
+          exit 1
+
+      - name: 이 커밋의 CI 결과 확인
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA="${GITHUB_SHA}"
+          RESULT=$(gh run list \
+            --repo "$GITHUB_REPOSITORY" \
+            --workflow ci.yml \
+            --commit "$SHA" \
+            --limit 20 \
+            --json status,conclusion \
+            --jq 'first | if . == null then "" else "\(.status) \(.conclusion)" end')
+
+          echo "커밋 ${SHA:0:7} 의 CI 상태: ${RESULT:-실행 기록 없음}"
+
+          if [ "$RESULT" != "completed success" ]; then
+            echo "::error::커밋 ${SHA:0:7} 의 CI가 통과하지 않았습니다 (${RESULT:-실행 기록 없음}). CI가 초록불이 된 뒤 다시 실행하세요."
+            exit 1
+          fi
+
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "### 배포 커밋: \`${SHA:0:7}\` (CI 통과)" >> "$GITHUB_STEP_SUMMARY"
+
+  backend:
+    name: Backend → Render
+    needs: verify
+    if: inputs.target == 'all' || inputs.target == 'backend'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    env:
+      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+      RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
+      SHA: ${{ needs.verify.outputs.sha }}
+      BACKEND_URL: ${{ vars.BACKEND_URL }}
+    steps:
+      - name: 설정 확인
+        run: |
+          missing=""
+          [ -z "$RENDER_API_KEY" ] && missing="$missing RENDER_API_KEY(secret)"
+          [ -z "$RENDER_SERVICE_ID" ] && missing="$missing RENDER_SERVICE_ID(secret)"
+          [ -z "$BACKEND_URL" ] && missing="$missing BACKEND_URL(variable)"
+          if [ -n "$missing" ]; then
+            echo "::error::GitHub 설정이 비어 있습니다:$missing"
+            exit 1
+          fi
+
+      - name: Render에 배포 요청 (CI 통과한 커밋 지정)
+        id: trigger
+        run: |
+          API="https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys"
+          RES=$(curl -fsS -X POST "$API" \
+            -H "Authorization: Bearer ${RENDER_API_KEY}" \
+            -H "Accept: application/json" \
+            -H "Content-Type: application/json" \
+            -d "{\"commitId\":\"${SHA}\"}")
+          DEPLOY_ID=$(echo "$RES" | jq -r '.id // empty')
+
+          # 다른 배포가 진행 중이면 대기열에 들어가며 id가 바로 오지 않을 수 있다 → 최근 배포 목록에서 이 커밋을 찾는다
+          if [ -z "$DEPLOY_ID" ]; then
+            sleep 5
+            DEPLOY_ID=$(curl -fsS "${API}?limit=10" \
+              -H "Authorization: Bearer ${RENDER_API_KEY}" -H "Accept: application/json" \
+              | jq -r --arg sha "$SHA" '[.[].deploy | select(.commit.id == $sha)] | first | .id // empty')
+          fi
+
+          if [ -z "$DEPLOY_ID" ]; then
+            echo "::error::Render 배포 ID를 확인하지 못했습니다. 응답: $RES"
+            exit 1
+          fi
+          echo "Render 배포 ID: $DEPLOY_ID"
+          echo "deploy_id=$DEPLOY_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Render 배포 완료 대기
+        env:
+          DEPLOY_ID: ${{ steps.trigger.outputs.deploy_id }}
+        run: |
+          for i in $(seq 1 100); do
+            STATUS=$(curl -fsS "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys/${DEPLOY_ID}" \
+              -H "Authorization: Bearer ${RENDER_API_KEY}" -H "Accept: application/json" | jq -r '.status')
+            echo "[$i] status=$STATUS"
+            case "$STATUS" in
+              live)
+                exit 0 ;;
+              build_failed|update_failed|pre_deploy_failed|canceled|deactivated)
+                echo "::error::Render 배포 실패 (status=$STATUS). Render 대시보드의 로그를 확인하세요."
+                exit 1 ;;
+            esac
+            sleep 15
+          done
+          echo "::error::Render 배포가 25분 안에 끝나지 않았습니다."
+          exit 1
+
+      - name: 헬스 체크
+        run: |
+          curl -fsS --retry 12 --retry-delay 10 --retry-all-errors "${BACKEND_URL%/}/api/health"
+          echo
+          echo "### Backend: live ✅" >> "$GITHUB_STEP_SUMMARY"
+
+  frontend:
+    name: Frontend → Vercel
+    needs: [verify, backend]
+    # 백엔드를 먼저 배포하고(성공했거나 이번에 건너뛴 경우에만) 프론트를 배포한다
+    if: >-
+      always()
+      && needs.verify.result == 'success'
+      && (needs.backend.result == 'success' || needs.backend.result == 'skipped')
+      && (inputs.target == 'all' || inputs.target == 'frontend')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Vercel CLI 설치
+        run: npm install --global vercel@latest
+
+      # Vercel 프로젝트의 Root Directory(frontend)와 Production 환경변수를 내려받는다
+      - name: Vercel 프로젝트 설정 가져오기
+        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+
+      - name: 빌드
+        run: vercel build --prod --token="$VERCEL_TOKEN"
+
+      - name: 운영 배포
+        run: |
+          URL=$(vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+          echo "배포 URL: $URL"
+          echo "### Frontend: live ✅ ($URL)" >> "$GITHUB_STEP_SUMMARY"

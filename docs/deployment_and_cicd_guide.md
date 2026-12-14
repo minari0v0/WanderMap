@@ -1,247 +1,160 @@
-# 🚀 WanderMap 클라우드 이관 및 CI/CD 자동화 로드맵
+# 🚀 WanderMap 배포 및 CI/CD 가이드
 
-본 문서는 WanderMap의 **로컬 인프라(Docker) ➔ 완전 무료 클라우드 환경으로의 이관**과 **GitHub Actions 기반의 PR 자동 검증(CI) 및 원클릭 버튼 배포(CD)** 파이프라인 구축 로드맵을 정리한 가이드입니다.
+> **최근 수정일**: 2026-12-14
+> **구성**: GitHub Actions 자동 CI + CI 통과 커밋만 버튼으로 배포(Render · Vercel)
 
 ---
 
-## 📌 1. 전체 목표 아키텍처 (100% 무료 티어)
+## 📌 1. 전체 구조 (무료 티어)
 
 ```mermaid
 graph TD
-    subgraph "개발 및 협업 흐름"
-        Dev[개발자 로컬] -->|Feature 브랜치 푸시| PR[GitHub Pull Request]
-        PR -->|변경 감지| CI_FE[Frontend CI: TypeScript, Lint, Build]
-        PR -->|변경 감지| CI_BE[Backend CI: Java 25, Gradle Test]
-        CI_FE & CI_BE -->|검증 성공| Merge[main 브랜치 병합]
+    subgraph "자동 CI (모든 브랜치 push)"
+        Push[git push] --> CI_FE[Frontend: 타입 체크 + 빌드]
+        Push --> CI_BE[Backend: Gradle 테스트]
+        Push --> CI_SC[Schema: schema.sql ↔ 엔티티 검증]
     end
 
-    subgraph "배포 흐름 (One-Click CD)"
-        Merge -->|버튼 딸깍 or 자동| CD[GitHub Actions / Deploy Hook]
-        CD --> Vercel[Frontend: Vercel]
-        CD --> Render[Backend: Render / Koyeb]
+    subgraph "수동 배포 (Actions > Deploy > Run workflow)"
+        Btn[버튼 클릭] --> Verify{main 최신 커밋의<br/>CI 통과?}
+        Verify -- 아니오 --> Stop[배포 중단]
+        Verify -- 예 --> BE[Render 배포 → live 대기 → /api/health]
+        BE --> FE[Vercel 빌드 → 운영 배포]
     end
 
-    subgraph "데이터 인프라"
-        Render --> Neon[(DB: Neon Serverless PostgreSQL)]
-        Render -.-> Upstash[(Cache: Upstash Redis)]
+    subgraph "데이터 인프라 (모두 싱가포르 리전 권장)"
+        Render --> Neon[(Neon PostgreSQL)]
+        Render -.-> Upstash[(Upstash Redis)]
     end
 ```
 
-| 영역 | 서비스 | 스펙 및 특징 |
+| 영역 | 서비스 | 비고 |
 | :--- | :--- | :--- |
-| **Database** | **[Neon.tech](https://neon.tech)** | Serverless PostgreSQL (0.5GB 무료, 자동 브랜칭, 무제한 쿼리) |
-| **Frontend** | **[Vercel](https://vercel.com)** | Next.js 공식 최적화 엣지 호스팅, 글로벌 CDN, 무중단 배포 |
-| **Backend** | **[Render](https://render.com)** 또는 **[Koyeb](https://koyeb.com)** | Spring Boot (Java 25 / Docker) 컨테이너 무료 호스팅 |
-| **CI/CD** | **GitHub Actions** | PR 자동 테스트(CI) + `workflow_dispatch` 기반 원클릭 배포(CD) |
+| Database | Neon | Serverless PostgreSQL. 리전 `ap-southeast-1 (Singapore)` |
+| Cache | Upstash Redis | 가능하면 Neon과 같은 리전 |
+| Backend | Render (Docker) | `backend/Dockerfile`을 Render가 서버에서 빌드. **로컬에 Docker 설치 불필요** |
+| Frontend | Vercel | GitHub Actions에서 Vercel CLI로 빌드·배포 |
+| CI/CD | GitHub Actions | `.github/workflows/ci.yml`, `.github/workflows/deploy.yml` |
+
+> [!IMPORTANT]
+> 리전을 맞추지 않으면 API 요청마다 쿼리가 대륙을 오가며 느려진다. Render 서비스, Neon, Upstash를 모두 싱가포르로 생성한다.
 
 ---
 
-## 📌 2. Database ➔ Neon 이관 가이드
+## 📌 2. 워크플로 동작
 
-### Step 1. Neon 프로젝트 생성
-1. [Neon.tech](https://neon.tech) 회원가입 (GitHub 계정 연동).
-2. **Create Project**:
-   - **Name**: `wandermap`
-   - **Postgres Version**: `18` (또는 최신)
-   - **Region**: `ap-southeast-1 (Singapore)` (한국 기준 가장 빠른 레이턴시)
-3. 대시보드의 **Connection Details**에서 접속 문자열 복사:
-   ```text
-   postgresql://neondb_owner:npg_xxxxxx@ep-cool-fog-xxxx.ap-southeast-1.aws.neon.tech/neondb?sslmode=require
-   ```
+### CI (`.github/workflows/ci.yml`)
+- **언제**: 모든 브랜치에 push할 때 자동 실행 (같은 저장소 브랜치의 PR에도 결과가 체크로 표시됨)
+- **작업 3개**
+  1. **Frontend**: `pnpm install --frozen-lockfile` → `tsc --noEmit` → `pnpm build`
+  2. **Backend**: `./gradlew test` (H2 인메모리, Redis 없이 실행)
+  3. **Schema**: 빈 PostgreSQL 18에 `schema.sql` 적용 → 운영과 같은 `ddl-auto=validate`로 컨텍스트 기동 (`SchemaValidationTest`)
+     - 엔티티에 컬럼을 추가하고 `schema.sql`을 빠뜨리면 여기서 실패한다. 운영 기동 실패를 배포 전에 잡는 장치
+
+### Deploy (`.github/workflows/deploy.yml`)
+- **언제**: GitHub → **Actions** → **Deploy** → **Run workflow** (브랜치는 `main`, 대상은 `all` / `backend` / `frontend`)
+- **순서**
+  1. `main` 브랜치가 아니면 중단
+  2. main 최신 커밋의 CI 결과를 조회해서 **성공이 아니면 중단** (실행 중, 실패, 취소, 기록 없음 모두 중단)
+  3. **Backend**: Render API로 그 커밋을 배포 → 상태가 `live`가 될 때까지 대기 → `/api/health` 확인
+  4. **Frontend**: 백엔드가 성공(또는 이번에 건너뜀)한 경우에만 Vercel CLI로 같은 커밋을 빌드해 운영 배포
+- 결과는 실행 화면의 Summary에 커밋 해시와 배포 URL로 남는다
+
+---
+
+## 📌 3. 최초 1회 설정
+
+### Step 1. Neon (DB)
+1. 프로젝트 생성: 리전 `ap-southeast-1 (Singapore)`
+2. **SQL Editor**에서 `backend/src/main/resources/schema.sql`을 실행한다
+   > [!WARNING]
+   > `schema.sql` 맨 아래 **"초기 데모용 데이터 적재"** 블록(테스트 사용자 `test@wandermap.io`, 초대코드 `demo-invite-code-1`인 데모 여행)은 로컬 개발용이다. **운영에서는 그 블록을 빼고 실행한다.**
+3. 접속 정보(JDBC URL, 사용자, 비밀번호)는 Render 환경변수에만 넣는다. **`application.yml`에 직접 적지 않는다.**
+
+### Step 2. Render (Backend)
+1. **New → Web Service** → GitHub 저장소 연결
+2. 설정
+   - **Language**: Docker
+   - **Root Directory**: `backend`
+   - **Dockerfile Path**: `./Dockerfile`
+   - **Region**: Singapore
+   - **Health Check Path**: `/api/health`
+   - **Auto-Deploy**: **Off** (배포는 GitHub Actions 버튼으로만 한다)
+3. 환경변수 (Environment)
+
+| 키 | 값 / 설명 |
+| --- | --- |
+| `SPRING_PROFILES_ACTIVE` | `prod` |
+| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://<neon-host>/neondb?sslmode=require` |
+| `SPRING_DATASOURCE_USERNAME` / `SPRING_DATASOURCE_PASSWORD` | Neon 접속 정보 |
+| `SPRING_DATA_REDIS_HOST` / `_PORT` / `_USERNAME` / `_PASSWORD` | Upstash 접속 정보 |
+| `SPRING_DATA_REDIS_SSL_ENABLED` | `true` (Upstash) |
+| `JWT_SECRET_KEY` | 32바이트 이상. `openssl rand -base64 48`로 생성 |
+| `APP_FRONTEND_URL` | Vercel 운영 도메인 (예: `https://wandermap.vercel.app`) |
+| `APP_BACKEND_URL` | Render 서비스 주소 (예: `https://wandermap-api.onrender.com`) |
+| `OAUTH_GOOGLE_CLIENT_ID` / `_SECRET` | Google OAuth |
+| `OAUTH_KAKAO_CLIENT_ID` / `_SECRET` | 카카오 OAuth |
+| `OAUTH_NAVER_CLIENT_ID` / `_SECRET` | 네이버 OAuth |
+| `MAIL_HOST` / `MAIL_PORT` / `MAIL_USERNAME` / `MAIL_PASSWORD` / `MAIL_FROM` | SMTP |
+| `GOOGLE_MAPS_API_KEY` | **서버용** 키 (Places API (New)만 허용) |
+| `QUOTA_*` | 선택. 기본값 있음 |
+
+4. **Service ID**를 복사해 둔다: 서비스 대시보드 주소(`dashboard.render.com/web/srv-...`)의 `srv-...` 부분
+5. **Account Settings → API Keys**에서 API 키를 발급해 둔다
 
 > [!NOTE]
-> **PostgreSQL 16 vs 18 버전 호환성 안내**
-> 로컬 Docker 환경은 `PostgreSQL 16`이고 Neon은 `PostgreSQL 18`이지만, WanderMap의 DB 스키마(`BIGSERIAL`, `JSONB`, `TIMESTAMP`, `ON CONFLICT` 등)는 표준 PostgreSQL 스펙을 준수하므로 **16 ➔ 18 상위 버전으로 100% 완벽 호환**됩니다. Spring Boot의 PostgreSQL JDBC 드라이버 역시 Postgres 18을 원활하게 지원합니다.
+> Render 무료 인스턴스는 일정 시간 요청이 없으면 잠들고, 첫 요청 때 Spring Boot가 다시 뜨느라 수십 초가 걸린다. 알려진 제약으로 두고, 불편해지면 유료 인스턴스나 다른 방법을 검토한다.
 
-### Step 2. 스키마 및 데이터 세팅 (2가지 옵션)
+### Step 3. Vercel (Frontend)
+1. **Add New → Project** → GitHub 저장소 Import
+2. 설정
+   - **Root Directory**: `frontend`
+   - Framework: Next.js (자동 인식)
+3. 환경변수 (Production)
 
-#### 옵션 A: `schema.sql`로 즉시 구축 (⭐ 가장 추천 & 10초 완료)
-프로젝트에 준비된 `backend/src/main/resources/schema.sql` (10개 테이블 + 인덱스 + 초기 데이터)을 그대로 적용합니다:
-1. Neon 대시보드 좌측 메뉴 ➜ **SQL Editor** 클릭.
-2. `schema.sql` 전체 내용을 복사하여 붙여넣고 **Run** 실행.
+| 키 | 값 / 설명 |
+| --- | --- |
+| `NEXT_PUBLIC_API_URL` | Render 서비스 주소 |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | **브라우저용** 키 (리퍼러를 Vercel 도메인으로 제한, Maps JavaScript API만 허용) |
+| `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` | Cloudinary |
+| `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` | Cloudinary |
 
-#### 옵션 B: 기존 로컬 Docker DB 덤프 후 복원
-로컬에서 직접 회원가입/테스트한 데이터를 그대로 보존하고 싶을 때:
-```bash
-# 1. 로컬 Docker 컨테이너에서 덤프 추출
-docker exec -t wandermap-postgres pg_dump -U postgres -d wandermap > wandermap_dump.sql
+4. `frontend/vercel.json`이 **main 브랜치 자동 배포를 꺼 둔다** (`git.deploymentEnabled.main = false`). 다른 브랜치 push 시 미리보기 배포는 그대로 생성된다
+5. 값 3개를 확보한다
+   - **VERCEL_TOKEN**: Account Settings → Tokens에서 발급
+   - **VERCEL_ORG_ID**, **VERCEL_PROJECT_ID**: Project Settings → General 하단, 또는 로컬에서 `npx vercel link` 후 생성되는 `.vercel/project.json`
 
-# 2. Neon DB로 덤프 밀어넣기
-psql "postgresql://[Neon계정]:[비밀번호]@[Neon호스트]/neondb?sslmode=require" < wandermap_dump.sql
-```
+### Step 4. GitHub 저장소 설정
+**Settings → Secrets and variables → Actions**
 
-### Step 3. 스프링부트 연결 (`application.yml`)
-```yaml
-spring:
-  datasource:
-    url: jdbc:postgresql://ep-cool-fog-xxxx.ap-southeast-1.aws.neon.tech:5432/neondb?sslmode=require
-    username: neondb_owner
-    password: ${NEON_DB_PASSWORD}
-    driver-class-name: org.postgresql.Driver
-```
+| 종류 | 이름 | 값 |
+| --- | --- | --- |
+| Secret | `RENDER_API_KEY` | Step 2-5 |
+| Secret | `RENDER_SERVICE_ID` | Step 2-4 (`srv-...`) |
+| Secret | `VERCEL_TOKEN` | Step 3-5 |
+| Secret | `VERCEL_ORG_ID` | Step 3-5 |
+| Secret | `VERCEL_PROJECT_ID` | Step 3-5 |
+| Variable | `BACKEND_URL` | Render 서비스 주소 (헬스 체크용) |
 
----
+선택: **Settings → Environments → production**에서 "Required reviewers"를 켜면 배포 직전에 한 번 더 승인 버튼이 생긴다.
 
-## 📌 3. PR 자동 검증 CI 파이프라인 (GitHub Actions)
-
-`main` 브랜치에 코드를 합치기 전, Frontend와 Backend가 각각 독립적으로 빌드와 테스트를 검증하여 오류가 있는 코드가 머지되는 것을 원천 차단합니다.
-
-### A. Frontend CI (`.github/workflows/ci-frontend.yml`)
-- **트리거**: `frontend/**` 경로의 파일이 변경된 PR 생성 시
-- **검증 항목**:
-  1. 의존성 설치 (`pnpm install`)
-  2. TypeScript 타입 체크 (`npx tsc --noEmit`)
-  3. Next.js 프로덕션 빌드 (`pnpm build`)
-
-```yaml
-name: Frontend CI
-
-on:
-  pull_request:
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/ci-frontend.yml'
-
-jobs:
-  build-and-test:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./frontend
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js & pnpm
-        uses: pnpm/action-setup@v3
-        with:
-          version: 9
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: 'pnpm'
-          cache-dependency-path: frontend/pnpm-lock.yaml
-
-      - name: Install Dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Type Check (TypeScript)
-        run: npx tsc --noEmit
-
-      - name: Production Build
-        run: pnpm build
-        env:
-          NEXT_PUBLIC_API_URL: http://localhost:8080
-```
-
-### B. Backend CI (`.github/workflows/ci-backend.yml`)
-- **트리거**: `backend/**` 경로의 파일이 변경된 PR 생성 시
-- **검증 항목**:
-  1. Java 25 환경 세팅
-  2. Gradle Wrapper 권한 부여 및 캐싱
-  3. 전체 자바 컴파일 및 단위 테스트 실행 (`./gradlew test`)
-
-```yaml
-name: Backend CI
-
-on:
-  pull_request:
-    paths:
-      - 'backend/**'
-      - '.github/workflows/ci-backend.yml'
-
-jobs:
-  build-and-test:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./backend
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup Java 25
-        uses: actions/setup-java@v4
-        with:
-          java-version: '25'
-          distribution: 'temurin'
-          cache: 'gradle'
-
-      - name: Grant Execute Permission for Gradlew
-        run: chmod +x gradlew
-
-      - name: Compile and Test with Gradle
-        run: ./gradlew test
-```
-
-### C. GitHub 브랜치 보호 규칙 (Branch Protection)
-GitHub 저장소 ➜ **Settings** ➜ **Branches** ➜ **Add branch ruleset**:
-- **Target Branch**: `main`
-- **Require status checks to pass before merging**: 체크
-  - 필수 체크 항목으로 `Frontend CI`와 `Backend CI`를 등록
-- **효과**: 두 검증을 통과하지 못하면 머지 버튼이 비활성화됨.
+### Step 5. 외부 콘솔
+- **Google / 카카오 / 네이버 개발자 콘솔**: 운영 OAuth 콜백 주소 등록 (`{APP_BACKEND_URL}/api/auth/oauth/{provider}/callback`)
+- **Google Cloud**: 브라우저 키와 서버 키 분리, API별 일일 할당량과 예산 알림 설정
 
 ---
 
-## 📌 4. 원클릭 버튼 딸깍 배포 (CD 파이프라인)
+## 📌 4. 평소 배포 흐름
 
-GitHub Actions의 `workflow_dispatch` 기능을 활용하여, 언제든 GitHub 웹 콘솔에서 **[Run workflow] 버튼 클릭 한 번으로 최신 main 커밋 사항을 실시간 배포**합니다.
+1. 작업 후 `git push` → Actions 탭에서 **CI**가 자동 실행
+2. CI가 초록불인지 확인
+3. **Actions → Deploy → Run workflow** (브랜치 `main`, 대상 선택) 클릭
+4. Summary에서 배포된 커밋과 URL 확인
 
-### A. 원클릭 통합 배포 워크플로우 (`.github/workflows/cd-deploy.yml`)
+### 스키마를 바꿀 때
+`ddl-auto: validate` 환경이므로 엔티티를 바꾸면:
+1. `schema.sql`에도 반영한다 (빠뜨리면 CI의 Schema 작업이 실패한다)
+2. **배포 전에** 운영 Neon에서 `ALTER TABLE` 등 변경 SQL을 직접 실행한다
+3. 그다음 Deploy를 실행한다
 
-```yaml
-name: 🚀 One-Click CD (Deploy to Production)
-
-on:
-  # 1. GitHub Actions 탭에서 버튼 딸깍 수동 트리거 지원
-  workflow_dispatch:
-    inputs:
-      target:
-        description: '배포할 대상을 선택하세요'
-        required: true
-        default: 'all'
-        type: choice
-        options:
-          - all (FE + BE)
-          - frontend-only
-          - backend-only
-
-  # 2. (선택사항) main 브랜치 머지 시 자동 배포 트리거
-  push:
-    branches:
-      - main
-
-jobs:
-  deploy-frontend:
-    name: 🌐 Deploy Frontend (Vercel)
-    if: github.event.inputs.target == 'all' || github.event.inputs.target == 'frontend-only' || github.event_name == 'push'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Trigger Vercel Deploy Hook
-        run: |
-          curl -X POST "${{ secrets.VERCEL_DEPLOY_HOOK_URL }}"
-
-  deploy-backend:
-    name: ☕ Deploy Backend (Render / Koyeb)
-    if: github.event.inputs.target == 'all' || github.event.inputs.target == 'backend-only' || github.event_name == 'push'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Trigger Backend Deploy Hook
-        run: |
-          curl -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
-```
-
-### B. Deploy Hook 설정 방법 (초간단 1회 설정)
-1. **Vercel**: 프로젝트 Settings ➜ **Git** ➜ **Deploy Hooks** 생성 ➜ 발급된 URL을 GitHub Repository Secrets(`VERCEL_DEPLOY_HOOK_URL`)에 등록.
-2. **Render / Koyeb**: 서비스 Settings ➜ **Deploy Hook** 생성 ➜ 발급된 URL을 GitHub Repository Secrets(`RENDER_DEPLOY_HOOK_URL`)에 등록.
-3. 이제 GitHub **Actions** 탭 ➜ **🚀 One-Click CD** ➜ **Run workflow** 버튼만 누르면 최신 main 코드가 자동으로 즉시 배포됩니다!
-
----
-
-## 📌 5. 향후 작업 순서 요약
-
-1. [ ] **Neon DB 프로젝트 개설**: `schema.sql` 실행하여 클라우드 DB 준비
-2. [ ] **Backend 연결**: `application.yml`의 DB URL을 Neon 주소로 교체
-3. [ ] **GitHub CI 워크플로우 파일 생성**: `.github/workflows/ci-*.yml`
-4. [ ] **Vercel & Render 프로젝트 연결**: 무료 계정 생성 및 레포지토리 연결
-5. [ ] **One-Click CD 완성**: Deploy Hook 연동으로 버튼 딸깍 배포 활성화
+> 2번을 자동화하려면 Flyway를 도입한다 (`future_implementations.md` P4).
