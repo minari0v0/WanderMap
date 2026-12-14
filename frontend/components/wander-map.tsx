@@ -642,6 +642,18 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
     )
   }
 
+  async function handleSaveTripDiary(nextMemo: string) {
+    if (!trip || isGuest || !currentUser) return
+    try {
+      const updated = await tripService.updateTripDiary(trip.id, nextMemo)
+      setTrip(updated)
+      showToast("여행기가 저장되었습니다.", "success")
+    } catch {
+      showToast("여행기 저장에 실패했습니다.", "error")
+      throw new Error("save-diary-failed")
+    }
+  }
+
   async function handleAddPlaceSubmit(data: {
     dayNumber?: number
     name: string
@@ -1139,14 +1151,18 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
           (isMember && !readOnly ? (
             <TripRecordView
               tripTitle={cleanTitle}
+              destination={trip.destination}
               dateRangeLabel={periodInfo.rangeText}
               members={trip.members || []}
               currentUserId={currentUser?.id}
               itinerary={itinerary}
               expenseSummary={expenseSummary}
               settlement={settlement}
+              diaryMemo={trip.diaryMemo || ""}
+              diaryUpdatedAt={trip.diaryUpdatedAt}
               onUpdateExpense={handleUpdateExpense}
               onDeleteExpense={handleDeleteExpense}
+              onSaveDiary={handleSaveTripDiary}
             />
           ) : (
             <div className="flex-1 flex items-center justify-center bg-[#F8F8F6] p-6">

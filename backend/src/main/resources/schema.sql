@@ -41,9 +41,11 @@ CREATE TABLE IF NOT EXISTS trips (
     destination  VARCHAR(50)  NOT NULL,
     start_date   DATE         NOT NULL,
     end_date     DATE         NOT NULL,
-    status       VARCHAR(20)  DEFAULT 'PLANNING',
-    created_by   BIGINT       REFERENCES users(id) ON DELETE CASCADE,
-    created_at   TIMESTAMP    DEFAULT NOW()
+    status           VARCHAR(20)  DEFAULT 'PLANNING',
+    diary_memo       TEXT,
+    diary_updated_at TIMESTAMP,
+    created_by       BIGINT       REFERENCES users(id) ON DELETE CASCADE,
+    created_at       TIMESTAMP    DEFAULT NOW()
 );
 
 -- 여행 멤버

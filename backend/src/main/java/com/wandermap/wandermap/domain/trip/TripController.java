@@ -50,4 +50,17 @@ public class TripController {
         java.util.List<TripResponse> response = tripService.getMyTrips(SecurityUtils.getCurrentUserId());
         return ResponseEntity.ok(response);
     }
+
+    @PatchMapping("/{tripId}/diary")
+    public ResponseEntity<TripResponse> updateTripDiary(
+            @PathVariable Long tripId,
+            @RequestBody TripDiaryUpdateRequest request
+    ) {
+        TripResponse response = tripService.updateTripDiary(
+                tripId,
+                SecurityUtils.getCurrentUserId(),
+                request != null ? request.getDiaryMemo() : null
+        );
+        return ResponseEntity.ok(response);
+    }
 }

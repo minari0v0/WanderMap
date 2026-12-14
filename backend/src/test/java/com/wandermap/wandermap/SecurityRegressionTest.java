@@ -35,6 +35,7 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -275,5 +276,38 @@ class SecurityRegressionTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"code\":\"" + validCode + "\"}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void tripDiaryIsMemberOnlyAndNeverLeakedToSharedGuestView() throws Exception {
+        String body = "{\"diaryMemo\":\"## Day 1\\n우리만의 비밀 여행기\"}";
+
+        // 비로그인 수정 차단 (401)
+        mockMvc.perform(patch("/api/trips/{tripId}/diary", ownerTrip.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isUnauthorized());
+
+        // 비멤버 수정 차단 (403)
+        mockMvc.perform(patch("/api/trips/{tripId}/diary", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + outsiderToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isForbidden());
+
+        // 멤버 수정 성공 및 조회 확인
+        mockMvc.perform(patch("/api/trips/{tripId}/diary", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.diaryMemo", is("## Day 1\n우리만의 비밀 여행기")))
+                .andExpect(jsonPath("$.diaryUpdatedAt").isNotEmpty());
+
+        // 게스트 공유 API에는 diaryMemo가 절대 노출되지 않음
+        mockMvc.perform(get("/api/trips/shared/{inviteCode}", ownerTrip.getInviteCode()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trip.diaryMemo").doesNotExist())
+                .andExpect(jsonPath("$.trip.diaryUpdatedAt").doesNotExist());
     }
 }

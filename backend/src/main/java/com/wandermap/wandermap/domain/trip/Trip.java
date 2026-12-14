@@ -41,6 +41,12 @@ public class Trip {
     @Column(nullable = false, length = 20)
     private TripStatus status;
 
+    @Column(name = "diary_memo", columnDefinition = "TEXT")
+    private String diaryMemo;
+
+    @Column(name = "diary_updated_at")
+    private LocalDateTime diaryUpdatedAt;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by")
     private User createdBy;
@@ -62,5 +68,10 @@ public class Trip {
 
     public void completeTrip() {
         this.status = TripStatus.COMPLETED;
+    }
+
+    public void updateDiaryMemo(String diaryMemo) {
+        this.diaryMemo = diaryMemo;
+        this.diaryUpdatedAt = LocalDateTime.now();
     }
 }

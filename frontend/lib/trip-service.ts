@@ -65,6 +65,8 @@ export interface TripResponse {
   startDate: string
   endDate: string
   status: string
+  diaryMemo?: string | null
+  diaryUpdatedAt?: string | null
   createdById: number | null
   createdByName: string
   members?: TripMemberItem[]
@@ -573,6 +575,13 @@ export const tripService = {
 
   authorizeMapLoad: async (): Promise<MapLoadAuthorizeResponse> => {
     const response = await apiClient.post<MapLoadAuthorizeResponse>("/api/places/map-load-authorize")
+    return response.data
+  },
+
+  updateTripDiary: async (tripId: number, diaryMemo: string): Promise<TripResponse> => {
+    const response = await apiClient.patch<TripResponse>(`/api/trips/${tripId}/diary`, {
+      diaryMemo,
+    })
     return response.data
   },
 }

@@ -77,6 +77,13 @@ public class TripService {
         return toTripResponseWithPreferences(trip, tripMemberRepository.findByTrip(trip));
     }
 
+    @Transactional
+    public TripResponse updateTripDiary(Long tripId, Long userId, String diaryMemo) {
+        Trip trip = tripAccessGuard.requireMember(tripId, userId);
+        trip.updateDiaryMemo(diaryMemo);
+        return toTripResponseWithPreferences(trip, tripMemberRepository.findByTrip(trip));
+    }
+
     public TripResponse getTrip(Long id, Long userId) {
         Trip trip = tripAccessGuard.requireMember(id, userId);
         return toTripResponseWithPreferences(trip, tripMemberRepository.findByTrip(trip));

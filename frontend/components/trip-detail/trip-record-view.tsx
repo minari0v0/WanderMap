@@ -3,8 +3,10 @@
 import React, { useMemo, useRef, useState } from "react"
 import {
   AlertTriangle,
+  BookOpenText,
   Calendar,
   Check,
+  ReceiptText,
   Trash2,
   Users,
   X,
@@ -18,19 +20,28 @@ import type {
   UpdateExpensePayload,
 } from "@/lib/trip-service"
 import { formatMoney } from "@/components/trip-detail/day-expense-bar"
+import {
+  TripDiaryEditor,
+  extractDiaryHeadings,
+  type DiaryHeading,
+} from "@/components/trip-detail/trip-diary-editor"
 import { UserAvatar } from "@/components/ui/user-avatar"
 import { showConfirm, showToast } from "@/components/ui/system-alert"
 
 export interface TripRecordViewProps {
   tripTitle: string
+  destination: string
   dateRangeLabel: string
   members: TripMemberItem[]
   currentUserId?: number
   itinerary: TripItineraryResponse | null
   expenseSummary: TripExpenseSummaryResponse | null
   settlement: TripSettlementResponse | null
+  diaryMemo: string
+  diaryUpdatedAt?: string | null
   onUpdateExpense: (expenseId: number, payload: UpdateExpensePayload) => Promise<void>
   onDeleteExpense: (expenseId: number) => Promise<void>
+  onSaveDiary: (nextMemo: string) => Promise<void>
 }
 
 interface PlaceExpenseGroup {
@@ -78,15 +89,24 @@ function formatTotalsMap(totals?: Record<string, number>, fallback = 0): string 
 }
 
 export function TripRecordView({
+  tripTitle,
+  destination,
   dateRangeLabel,
   members,
   currentUserId,
   itinerary,
   expenseSummary,
   settlement,
+  diaryMemo,
+  diaryUpdatedAt,
   onUpdateExpense,
   onDeleteExpense,
+  onSaveDiary,
 }: TripRecordViewProps) {
+  const [activeSection, setActiveSection] = useState<"expense" | "diary">("expense")
+  const [diaryHeadings, setDiaryHeadings] = useState<DiaryHeading[]>(() =>
+    extractDiaryHeadings(diaryMemo)
+  )
   const [listViewMode, setListViewMode] = useState<"person" | "day">("person")
   const [focusedPersonKey, setFocusedPersonKey] = useState<string | null>(null)
   const [expandedExpenseId, setExpandedExpenseId] = useState<number | null>(null)
@@ -507,9 +527,141 @@ export function TripRecordView({
     ([, v]) => Number(v) > 0
   )
 
+  const tocHeadings = useMemo(
+    () => diaryHeadings.filter((h) => h.level === 2 || h.level === 3),
+    [diaryHeadings]
+  )
+
+  function handleScrollToHeading(headingId: string) {
+    const el = document.getElementById(headingId)
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" })
+    }
+  }
+
   return (
     <div className="flex-1 overflow-y-auto bg-[#F8F8F6] px-4 py-6 sm:px-6">
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="mx-auto w-full xl:grid xl:grid-cols-[1fr_minmax(0,896px)_1fr] items-start">
+        {/* 모바일·태블릿 가로 섹션 전환 바 */}
+        <div className="mx-auto mb-5 flex xl:hidden w-full max-w-4xl items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveSection("expense")}
+            className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl border px-3.5 py-2.5 text-sm font-extrabold transition cursor-pointer ${
+              activeSection === "expense"
+                ? "border-[#1A9E7A]/45 bg-white text-[#18181B] shadow-xs"
+                : "border-[#E2E2DA] bg-[#F2F2EE] text-[#71717A]"
+            }`}
+          >
+            <ReceiptText className={`size-4 ${activeSection === "expense" ? "text-[#1A9E7A]" : "text-[#8A8A93]"}`} />
+            <span>지출 내역</span>
+            {unspecifiedCount > 0 && (
+              <span className="size-1.5 rounded-full bg-amber-500" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSection("diary")}
+            className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl border px-3.5 py-2.5 text-sm font-extrabold transition cursor-pointer ${
+              activeSection === "diary"
+                ? "border-[#1A9E7A]/45 bg-white text-[#18181B] shadow-xs"
+                : "border-[#E2E2DA] bg-[#F2F2EE] text-[#71717A]"
+            }`}
+          >
+            <BookOpenText className={`size-4 ${activeSection === "diary" ? "text-[#1A9E7A]" : "text-[#8A8A93]"}`} />
+            <span>여행 기록</span>
+          </button>
+        </div>
+
+        {/* 데스크톱 좌측 서비스 리스트 (정중앙 본문의 왼쪽에 밀착) */}
+        <div className="hidden xl:flex justify-end pr-6 sticky top-0">
+          <aside className="w-[172px] flex flex-col gap-1">
+            <button
+              type="button"
+              onClick={() => setActiveSection("expense")}
+              className={`group flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[13.5px] font-bold transition cursor-pointer ${
+                activeSection === "expense"
+                  ? "bg-white text-[#18181B] shadow-xs ring-1 ring-[#E2E2DA]"
+                  : "text-[#6B6B73] hover:bg-white/75 hover:text-[#18181B]"
+              }`}
+            >
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <ReceiptText
+                  className={`size-4 shrink-0 ${
+                    activeSection === "expense" ? "text-[#1A9E7A]" : "text-[#9A9AA3] group-hover:text-[#52525B]"
+                  }`}
+                />
+                <span className="truncate">지출 내역</span>
+              </span>
+              {unspecifiedCount > 0 && (
+                <span
+                  className="size-1.5 shrink-0 rounded-full bg-amber-500"
+                  title={`결제자 미지정 ${unspecifiedCount}건`}
+                />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveSection("diary")}
+              className={`group flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[13.5px] font-bold transition cursor-pointer ${
+                activeSection === "diary"
+                  ? "bg-white text-[#18181B] shadow-xs ring-1 ring-[#E2E2DA]"
+                  : "text-[#6B6B73] hover:bg-white/75 hover:text-[#18181B]"
+              }`}
+            >
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <BookOpenText
+                  className={`size-4 shrink-0 ${
+                    activeSection === "diary" ? "text-[#1A9E7A]" : "text-[#9A9AA3] group-hover:text-[#52525B]"
+                  }`}
+                />
+                <span className="truncate">여행 기록</span>
+              </span>
+            </button>
+
+            {/* 여행 기록 본문 헤딩 바로가기 */}
+            {activeSection === "diary" && tocHeadings.length > 0 && (
+              <nav
+                aria-label="여행 기록 바로가기"
+                className="mt-1 ml-3.5 border-l border-[#E6E6DF] pl-2.5 space-y-0.5 max-h-[55vh] overflow-y-auto"
+              >
+                {tocHeadings.map((h) => (
+                  <button
+                    key={h.id}
+                    type="button"
+                    onClick={() => handleScrollToHeading(h.id)}
+                    title={h.text}
+                    className={`block w-full truncate rounded-lg py-1 text-left transition cursor-pointer hover:bg-white/80 hover:text-[#148466] ${
+                      h.level === 3
+                        ? "pl-2.5 pr-1.5 text-[11.5px] font-medium text-[#8A8A93]"
+                        : "px-1.5 text-[12px] font-semibold text-[#52525B]"
+                    }`}
+                  >
+                    {h.text}
+                  </button>
+                ))}
+              </nav>
+            )}
+          </aside>
+        </div>
+
+        {/* 정중앙 실제 서비스 영역 */}
+        <div className="mx-auto w-full max-w-4xl min-w-0 space-y-6">
+        {activeSection === "diary" ? (
+          <TripDiaryEditor
+            tripTitle={tripTitle}
+            destination={destination}
+            dateRangeLabel={dateRangeLabel}
+            diaryMemo={diaryMemo}
+            diaryUpdatedAt={diaryUpdatedAt}
+            itinerary={itinerary}
+            expenseSummary={expenseSummary}
+            onSave={onSaveDiary}
+            onHeadingsChange={setDiaryHeadings}
+          />
+        ) : (
+        <>
         {/* 1. 상단 전체 지출 요약 카드 */}
         <section className="rounded-3xl border border-[#E2E2DA] bg-white p-6 shadow-xs space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -901,6 +1053,9 @@ export function TripRecordView({
             </section>
           )
         )}
+        </>
+        )}
+        </div>
       </div>
     </div>
   )

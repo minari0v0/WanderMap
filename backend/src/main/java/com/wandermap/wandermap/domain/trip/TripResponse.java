@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Getter;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,8 @@ public class TripResponse {
     private final LocalDate startDate;
     private final LocalDate endDate;
     private final String status;
+    private final String diaryMemo;
+    private final LocalDateTime diaryUpdatedAt;
     private final Long createdById;
     private final String createdByName;
     private final List<MemberDto> members;
@@ -35,6 +38,7 @@ public class TripResponse {
     @Builder
     public TripResponse(Long id, String inviteCode, String title, String destination,
                         LocalDate startDate, LocalDate endDate, String status,
+                        String diaryMemo, LocalDateTime diaryUpdatedAt,
                         Long createdById, String createdByName, List<MemberDto> members) {
         this.id = id;
         this.inviteCode = inviteCode;
@@ -43,6 +47,8 @@ public class TripResponse {
         this.startDate = startDate;
         this.endDate = endDate;
         this.status = status;
+        this.diaryMemo = diaryMemo;
+        this.diaryUpdatedAt = diaryUpdatedAt;
         this.createdById = createdById;
         this.createdByName = createdByName;
         this.members = members != null ? members : Collections.emptyList();
@@ -95,6 +101,8 @@ public class TripResponse {
                 .startDate(trip.getStartDate())
                 .endDate(trip.getEndDate())
                 .status(trip.getStatus().name())
+                .diaryMemo(trip.getDiaryMemo())
+                .diaryUpdatedAt(trip.getDiaryUpdatedAt())
                 .createdById(trip.getCreatedBy() != null ? trip.getCreatedBy().getId() : null)
                 .createdByName(trip.getCreatedBy() != null ? trip.getCreatedBy().getNickname() : "여행가")
                 .members(memberDtos)
