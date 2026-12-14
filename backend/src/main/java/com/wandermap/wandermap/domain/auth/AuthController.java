@@ -91,7 +91,10 @@ public class AuthController {
     public ResponseEntity<?> checkNickname(@RequestParam String nickname) {
         try {
             boolean isDuplicate = authService.isNicknameDuplicate(nickname, SecurityUtils.getCurrentUserId());
-            return ResponseEntity.ok(isDuplicate);
+            Map<String, Object> result = new java.util.LinkedHashMap<>();
+            result.put("duplicate", isDuplicate);
+            result.put("suggestedNickname", isDuplicate ? authService.suggestAvailableNickname(nickname, true) : null);
+            return ResponseEntity.ok(result);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage(), "message", e.getMessage()));
         }

@@ -145,6 +145,32 @@ public class AuthService {
         return userRepository.existsByNickname(trimmed);
     }
 
+    /**
+     * 중복된 닉네임에 순차 채번(1, 2, ...)을 붙여 사용 가능한 첫 닉네임을 반환한다.
+     * - withSpace = true: 사용자 입력 닉네임 추천용 ("민수 1", "민수 2")
+     * - withSpace = false: 랜덤 닉네임 채번용 ("청량한바다표범1", "청량한바다표범2")
+     */
+    public String suggestAvailableNickname(String baseNickname, boolean withSpace) {
+        String base = baseNickname == null ? "" : baseNickname.trim();
+        if (base.isEmpty()) {
+            base = "여행가";
+        }
+        String queryPrefix = base.length() > 10 ? base.substring(0, 10) : base;
+        java.util.Set<String> existing = new java.util.HashSet<>(
+                userRepository.findNicknamesStartingWith(queryPrefix)
+        );
+        for (int n = 1; n <= 9999; n++) {
+            String suffix = withSpace ? (" " + n) : String.valueOf(n);
+            int maxBaseLen = Math.max(1, 16 - suffix.length());
+            String trimmedBase = base.length() > maxBaseLen ? base.substring(0, maxBaseLen).trim() : base;
+            String candidate = trimmedBase + suffix;
+            if (!existing.contains(candidate) && !userRepository.existsByNickname(candidate)) {
+                return candidate;
+            }
+        }
+        return base.substring(0, Math.min(10, base.length())) + System.currentTimeMillis() % 10000;
+    }
+
     @Transactional
     public UserResponse updateProfile(Long userId, String nickname, String profileImage, String bio) {
         User user = getUser(userId);

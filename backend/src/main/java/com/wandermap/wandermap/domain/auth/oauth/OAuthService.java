@@ -62,17 +62,32 @@ public class OAuthService {
 
     public String generateUniqueRandomNickname() {
         java.util.concurrent.ThreadLocalRandom rnd = java.util.concurrent.ThreadLocalRandom.current();
-        for (int attempt = 0; attempt < 30; attempt++) {
-            String candidate = NICKNAME_PREFIXES[rnd.nextInt(NICKNAME_PREFIXES.length)]
-                    + NICKNAME_NOUNS[rnd.nextInt(NICKNAME_NOUNS.length)];
-            if (candidate.length() <= 16 && !userRepository.existsByNickname(candidate)) {
+        String base = NICKNAME_PREFIXES[rnd.nextInt(NICKNAME_PREFIXES.length)]
+                + NICKNAME_NOUNS[rnd.nextInt(NICKNAME_NOUNS.length)];
+        String normalizedBase = base.length() > 16 ? base.substring(0, 16) : base;
+
+        String queryPrefix = normalizedBase.length() > 10 ? normalizedBase.substring(0, 10) : normalizedBase;
+        java.util.Set<String> existing = new java.util.HashSet<>(
+                userRepository.findNicknamesStartingWith(queryPrefix)
+        );
+
+        if (!existing.contains(normalizedBase) && !userRepository.existsByNickname(normalizedBase)) {
+            return normalizedBase;
+        }
+
+        for (int n = 1; n <= 9999; n++) {
+            String suffix = String.valueOf(n);
+            int maxBaseLen = Math.max(1, 16 - suffix.length());
+            String trimmedBase = normalizedBase.length() > maxBaseLen
+                    ? normalizedBase.substring(0, maxBaseLen).trim()
+                    : normalizedBase;
+            String candidate = trimmedBase + suffix;
+            if (!existing.contains(candidate) && !userRepository.existsByNickname(candidate)) {
                 return candidate;
             }
         }
-        String base = NICKNAME_PREFIXES[rnd.nextInt(NICKNAME_PREFIXES.length)]
-                + NICKNAME_NOUNS[rnd.nextInt(NICKNAME_NOUNS.length)];
-        String trimmedBase = base.length() > 12 ? base.substring(0, 12) : base;
-        return trimmedBase + rnd.nextInt(100, 9999);
+        String fallbackBase = normalizedBase.length() > 12 ? normalizedBase.substring(0, 12) : normalizedBase;
+        return fallbackBase + rnd.nextInt(100, 9999);
     }
 
     public AuthorizeRedirect buildLoginAuthorizeRedirect(String provider, String redirectPath) {

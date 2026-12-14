@@ -51,6 +51,7 @@ function SocialSignupContent() {
   const [nicknameStatus, setNicknameStatus] = useState<
     "idle" | "checking" | "available" | "duplicate"
   >("available")
+  const [suggestedNickname, setSuggestedNickname] = useState<string | null>(null)
   const [isRollingNickname, setIsRollingNickname] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -113,11 +114,15 @@ function SocialSignupContent() {
       return
     }
     setNicknameStatus("checking")
+    setSuggestedNickname(null)
     try {
-      const isDuplicate = await authService.checkNickname(trimmed)
-      setNicknameStatus(isDuplicate ? "duplicate" : "available")
+      const { duplicate, suggestedNickname: nextSuggestion } =
+        await authService.checkNicknameWithSuggestion(trimmed)
+      setNicknameStatus(duplicate ? "duplicate" : "available")
+      setSuggestedNickname(duplicate ? nextSuggestion : null)
     } catch {
       setNicknameStatus("idle")
+      setSuggestedNickname(null)
     }
   }
 
@@ -297,6 +302,7 @@ function SocialSignupContent() {
                     onChange={(e) => {
                       setNickname(e.target.value)
                       setNicknameStatus("idle")
+                      setSuggestedNickname(null)
                     }}
                     placeholder="2~16자 한글, 영문, 숫자"
                     className="flex-1 min-w-0 h-11 rounded-xl border border-[#E2E2DA] bg-[#F7F7F2] focus:bg-white px-3.5 text-sm font-semibold text-[#18181B] placeholder:text-[#A1A1AA] outline-none focus:border-[#1A9E7A] transition"
@@ -318,9 +324,24 @@ function SocialSignupContent() {
                   </p>
                 )}
                 {nicknameStatus === "duplicate" && (
-                  <p className="mt-1.5 text-xs font-bold text-rose-500">
-                    이미 사용 중인 닉네임입니다.
-                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <p className="text-xs font-bold text-rose-500">
+                      이미 사용 중인 닉네임이에요.
+                    </p>
+                    {suggestedNickname && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNickname(suggestedNickname)
+                          setNicknameStatus("available")
+                          setSuggestedNickname(null)
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#8BD0C5] bg-[#EAF6F5] px-2.5 py-0.5 text-[11px] font-bold text-[#175952] hover:bg-[#DCF0EE] transition cursor-pointer"
+                      >
+                        <span>&lsquo;{suggestedNickname}&rsquo; 사용하기</span>
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
 

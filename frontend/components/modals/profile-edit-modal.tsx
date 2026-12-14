@@ -61,6 +61,7 @@ export function ProfileEditModal({
   const [isNicknameChecked, setIsNicknameChecked] = useState(true)
   const [nicknameCheckMsg, setNicknameCheckMsg] = useState("")
   const [nicknameCheckStatus, setNicknameCheckStatus] = useState<"none" | "success" | "error">("none")
+  const [suggestedNickname, setSuggestedNickname] = useState<string | null>(null)
   const [isCheckingNickname, setIsCheckingNickname] = useState(false)
 
   // 탭 및 캔버스 크롭 상태
@@ -249,21 +250,26 @@ export function ProfileEditModal({
     }
 
     setIsCheckingNickname(true)
+    setSuggestedNickname(null)
     try {
-      const isDuplicate = await authService.checkNickname(trimmed, user.id)
-      if (isDuplicate) {
+      const { duplicate, suggestedNickname: nextSuggestion } =
+        await authService.checkNicknameWithSuggestion(trimmed, user.id)
+      if (duplicate) {
         setIsNicknameChecked(false)
-        setNicknameCheckMsg("이미 사용 중인 닉네임입니다.")
+        setNicknameCheckMsg("이미 사용 중인 닉네임이에요.")
         setNicknameCheckStatus("error")
+        setSuggestedNickname(nextSuggestion)
       } else {
         setIsNicknameChecked(true)
         setNicknameCheckMsg("사용 가능한 닉네임입니다.")
         setNicknameCheckStatus("success")
+        setSuggestedNickname(null)
       }
     } catch {
       setIsNicknameChecked(true)
       setNicknameCheckMsg("사용 가능한 닉네임입니다.")
       setNicknameCheckStatus("success")
+      setSuggestedNickname(null)
     } finally {
       setIsCheckingNickname(false)
     }
@@ -369,7 +375,10 @@ export function ProfileEditModal({
             <input
               type="text"
               value={editNickname}
-              onChange={(e) => setEditNickname(e.target.value)}
+              onChange={(e) => {
+                setEditNickname(e.target.value)
+                setSuggestedNickname(null)
+              }}
               placeholder="닉네임 입력 (2~16자)"
               className="flex-1 min-w-0 h-12 rounded-2xl border border-[#E2E2DA] bg-[#F7F7F2] focus:bg-white px-4 text-[15px] font-bold text-[#18181B] outline-none focus:border-[#1A9E7A] transition"
             />
@@ -391,13 +400,30 @@ export function ProfileEditModal({
             </button>
           </div>
           {nicknameCheckMsg && (
-            <p
-              className={`text-xs font-bold pl-1 ${
-                nicknameCheckStatus === "success" ? "text-[#1A9E7A]" : "text-rose-500"
-              }`}
-            >
-              {nicknameCheckMsg}
-            </p>
+            <div className="flex flex-wrap items-center gap-2 pl-1">
+              <p
+                className={`text-xs font-bold ${
+                  nicknameCheckStatus === "success" ? "text-[#1A9E7A]" : "text-rose-500"
+                }`}
+              >
+                {nicknameCheckMsg}
+              </p>
+              {nicknameCheckStatus === "error" && suggestedNickname && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditNickname(suggestedNickname)
+                    setIsNicknameChecked(true)
+                    setNicknameCheckStatus("success")
+                    setNicknameCheckMsg("사용 가능한 닉네임입니다.")
+                    setSuggestedNickname(null)
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#8BD0C5] bg-[#EAF6F5] px-2.5 py-0.5 text-[11px] font-bold text-[#175952] hover:bg-[#DCF0EE] transition cursor-pointer"
+                >
+                  <span>&lsquo;{suggestedNickname}&rsquo; 사용하기</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
 

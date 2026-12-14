@@ -206,10 +206,26 @@ export const authService = {
   },
 
   checkNickname: async (nickname: string, _userId?: number): Promise<boolean> => {
-    const response = await apiClient.get<boolean>("/api/auth/check-nickname", {
+    const res = await authService.checkNicknameWithSuggestion(nickname, _userId)
+    return res.duplicate
+  },
+
+  checkNicknameWithSuggestion: async (
+    nickname: string,
+    _userId?: number
+  ): Promise<{ duplicate: boolean; suggestedNickname: string | null }> => {
+    const response = await apiClient.get<
+      boolean | { duplicate: boolean; suggestedNickname?: string | null }
+    >("/api/auth/check-nickname", {
       params: { nickname },
     })
-    return response.data
+    if (typeof response.data === "boolean") {
+      return { duplicate: response.data, suggestedNickname: null }
+    }
+    return {
+      duplicate: Boolean(response.data?.duplicate),
+      suggestedNickname: response.data?.suggestedNickname ?? null,
+    }
   },
 
   updateProfile: async (payload: ProfileUpdatePayload): Promise<UserResponse> => {
