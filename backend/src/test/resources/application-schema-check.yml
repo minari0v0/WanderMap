@@ -1,0 +1,19 @@
+# CI schema 작업 전용 프로필. application-test.yml 위에 덮어써서
+# H2 대신 schema.sql 이 적용된 PostgreSQL 을 바라보고, 운영과 같은 validate 모드로 검증한다.
+spring:
+  datasource:
+    url: ${SCHEMA_CHECK_DB_URL}
+    username: ${SCHEMA_CHECK_DB_USERNAME:postgres}
+    password: ${SCHEMA_CHECK_DB_PASSWORD:postgres}
+    driver-class-name: org.postgresql.Driver
+
+  sql:
+    init:
+      mode: never
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect

@@ -1,0 +1,125 @@
+name: CI
+
+# 모든 브랜치 push마다 자동 실행된다.
+# (같은 저장소 브랜치의 PR은 push 실행 결과가 PR 체크로 그대로 표시되므로 pull_request 트리거는 두지 않는다)
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend (타입 체크 + 빌드)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      # pnpm 버전은 frontend/package.json 의 "packageManager" 필드를 따른다
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: 의존성 설치
+        run: pnpm install --frozen-lockfile
+
+      - name: 타입 체크
+        run: pnpm exec tsc --noEmit
+
+      - name: 프로덕션 빌드
+        run: pnpm build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+          NEXT_PUBLIC_API_URL: http://localhost:8080
+
+  backend:
+    name: Backend (테스트)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: 테스트 실행
+        run: |
+          chmod +x gradlew
+          ./gradlew test --no-daemon
+
+      - name: 실패 시 테스트 리포트 업로드
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-report
+          path: backend/build/reports/tests/test
+          retention-days: 7
+
+  schema:
+    name: Schema (schema.sql ↔ 엔티티 일치)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: wandermap
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 빈 PostgreSQL에 schema.sql 적용
+        run: >-
+          psql "postgresql://postgres:postgres@localhost:5432/wandermap"
+          -v ON_ERROR_STOP=1 -q
+          -f backend/src/main/resources/schema.sql
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # 운영과 같은 ddl-auto=validate 로 스프링 컨텍스트를 띄운다.
+      # schema.sql 에 엔티티의 테이블·컬럼이 빠져 있으면 여기서 실패한다.
+      - name: 엔티티 검증 (ddl-auto=validate)
+        working-directory: backend
+        env:
+          SCHEMA_CHECK_DB_URL: jdbc:postgresql://localhost:5432/wandermap
+          SCHEMA_CHECK_DB_USERNAME: postgres
+          SCHEMA_CHECK_DB_PASSWORD: postgres
+        run: |
+          chmod +x gradlew
+          ./gradlew test --no-daemon --tests "com.wandermap.wandermap.SchemaValidationTest"
