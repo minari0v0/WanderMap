@@ -140,6 +140,13 @@ export function DayExpenseBar({
   const titleInputRef = useRef<HTMLInputElement | null>(null)
   const amountInputRef = useRef<HTMLInputElement | null>(null)
   const currencyMenuRef = useRef<HTMLDivElement | null>(null)
+  const placeChipsRef = useRef<HTMLDivElement | null>(null)
+  const chipsDragRef = useRef<{
+    isDown: boolean
+    startX: number
+    startScrollLeft: number
+    dragged: boolean
+  }>({ isDown: false, startX: 0, startScrollLeft: 0, dragged: false })
 
   const selectedPlace = useMemo(
     () => dayPlaces.find((p) => p.id === selectedPlaceId) ?? null,
@@ -153,6 +160,21 @@ export function DayExpenseBar({
     }
     return map
   }, [dayPlaces])
+
+  // 장소 칩 줄 마우스 휠 → 가로 스크롤 (passive: false 네이티브 리스너)
+  useEffect(() => {
+    const el = placeChipsRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth) return
+      const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX
+      if (delta === 0) return
+      e.preventDefault()
+      el.scrollLeft += delta
+    }
+    el.addEventListener("wheel", onWheel, { passive: false })
+    return () => el.removeEventListener("wheel", onWheel)
+  }, [isExpanded, dayPlaces.length])
 
   // 일차 변경 시 이전 일차 장소 선택 초기화
   useEffect(() => {
@@ -641,9 +663,51 @@ export function DayExpenseBar({
             onSubmit={handleSubmit}
             className="border-t border-[#E2E2DA]/70 bg-white px-4 py-3 shrink-0 space-y-2"
           >
-            {/* 그날 일정 장소 연결 칩 줄 (지도 비활성 핀과 동일한 시각 언어) */}
+            {/* 그날 일정 장소 연결 칩 줄 (휠 가로 스크롤 + 클릭 드래그 스크롤 지원) */}
             {dayPlaces.length > 0 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              <div
+                ref={placeChipsRef}
+                onMouseDown={(e) => {
+                  const el = placeChipsRef.current
+                  if (!el || e.button !== 0) return
+                  chipsDragRef.current = {
+                    isDown: true,
+                    startX: e.clientX,
+                    startScrollLeft: el.scrollLeft,
+                    dragged: false,
+                  }
+                }}
+                onMouseMove={(e) => {
+                  const el = placeChipsRef.current
+                  const drag = chipsDragRef.current
+                  if (!el || !drag.isDown) return
+                  const dx = e.clientX - drag.startX
+                  if (Math.abs(dx) > 4) {
+                    drag.dragged = true
+                  }
+                  if (drag.dragged) {
+                    e.preventDefault()
+                    el.scrollLeft = drag.startScrollLeft - dx
+                  }
+                }}
+                onMouseUp={() => {
+                  chipsDragRef.current.isDown = false
+                  requestAnimationFrame(() => {
+                    chipsDragRef.current.dragged = false
+                  })
+                }}
+                onMouseLeave={() => {
+                  chipsDragRef.current.isDown = false
+                  chipsDragRef.current.dragged = false
+                }}
+                onClickCapture={(e) => {
+                  if (chipsDragRef.current.dragged) {
+                    e.preventDefault()
+                    e.stopPropagation()
+                  }
+                }}
+                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 select-none cursor-grab active:cursor-grabbing"
+              >
                 {dayPlaces.map((place) => {
                   const isSelected = selectedPlaceId === place.id
                   return (

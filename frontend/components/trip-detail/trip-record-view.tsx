@@ -29,6 +29,7 @@ import { UserAvatar } from "@/components/ui/user-avatar"
 import { showConfirm, showToast } from "@/components/ui/system-alert"
 
 export interface TripRecordViewProps {
+  tripId: number
   tripTitle: string
   destination: string
   dateRangeLabel: string
@@ -41,7 +42,11 @@ export interface TripRecordViewProps {
   diaryUpdatedAt?: string | null
   onUpdateExpense: (expenseId: number, payload: UpdateExpensePayload) => Promise<void>
   onDeleteExpense: (expenseId: number) => Promise<void>
-  onSaveDiary: (nextMemo: string) => Promise<void>
+  onSaveDiary: (payload: {
+    diaryMemo: string
+    baseUpdatedAt?: string | null
+    force?: boolean
+  }) => Promise<{ diaryMemo?: string | null; diaryUpdatedAt?: string | null }>
 }
 
 interface PlaceExpenseGroup {
@@ -89,6 +94,7 @@ function formatTotalsMap(totals?: Record<string, number>, fallback = 0): string 
 }
 
 export function TripRecordView({
+  tripId,
   tripTitle,
   destination,
   dateRangeLabel,
@@ -541,19 +547,19 @@ export function TripRecordView({
 
   return (
     <div className="flex-1 overflow-y-auto bg-[#F8F8F6] px-4 py-6 sm:px-6">
-      <div className="mx-auto w-full xl:grid xl:grid-cols-[1fr_minmax(0,896px)_1fr] items-start">
+      <div className="mx-auto w-full xl:grid xl:grid-cols-[1fr_minmax(0,1024px)_1fr] items-start">
         {/* 모바일·태블릿 가로 섹션 전환 바 */}
-        <div className="mx-auto mb-5 flex xl:hidden w-full max-w-4xl items-center gap-2">
+        <div className="mx-auto mb-5 flex xl:hidden w-full max-w-5xl items-center gap-2">
           <button
             type="button"
             onClick={() => setActiveSection("expense")}
             className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl border px-3.5 py-2.5 text-sm font-extrabold transition cursor-pointer ${
               activeSection === "expense"
-                ? "border-[#1A9E7A]/45 bg-white text-[#18181B] shadow-xs"
-                : "border-[#E2E2DA] bg-[#F2F2EE] text-[#71717A]"
+                ? "border-[#8CC9C0] bg-[#EBF5F3] text-[#1D4B45]"
+                : "border-[#E2E2DA] bg-white text-[#7A8583]"
             }`}
           >
-            <ReceiptText className={`size-4 ${activeSection === "expense" ? "text-[#1A9E7A]" : "text-[#8A8A93]"}`} />
+            <ReceiptText className={`size-4 ${activeSection === "expense" ? "text-[#3B8E83]" : "text-[#9AA6A4]"}`} />
             <span>지출 내역</span>
             {unspecifiedCount > 0 && (
               <span className="size-1.5 rounded-full bg-amber-500" />
@@ -564,67 +570,73 @@ export function TripRecordView({
             onClick={() => setActiveSection("diary")}
             className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl border px-3.5 py-2.5 text-sm font-extrabold transition cursor-pointer ${
               activeSection === "diary"
-                ? "border-[#1A9E7A]/45 bg-white text-[#18181B] shadow-xs"
-                : "border-[#E2E2DA] bg-[#F2F2EE] text-[#71717A]"
+                ? "border-[#8CC9C0] bg-[#EBF5F3] text-[#1D4B45]"
+                : "border-[#E2E2DA] bg-white text-[#7A8583]"
             }`}
           >
-            <BookOpenText className={`size-4 ${activeSection === "diary" ? "text-[#1A9E7A]" : "text-[#8A8A93]"}`} />
+            <BookOpenText className={`size-4 ${activeSection === "diary" ? "text-[#3B8E83]" : "text-[#9AA6A4]"}`} />
             <span>여행 기록</span>
           </button>
         </div>
 
-        {/* 데스크톱 좌측 서비스 리스트 (정중앙 본문의 왼쪽에 밀착) */}
-        <div className="hidden xl:flex justify-end pr-6 sticky top-0">
-          <aside className="w-[172px] flex flex-col gap-1">
-            <button
-              type="button"
-              onClick={() => setActiveSection("expense")}
-              className={`group flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[13.5px] font-bold transition cursor-pointer ${
-                activeSection === "expense"
-                  ? "bg-white text-[#18181B] shadow-xs ring-1 ring-[#E2E2DA]"
-                  : "text-[#6B6B73] hover:bg-white/75 hover:text-[#18181B]"
-              }`}
-            >
-              <span className="inline-flex items-center gap-2 min-w-0">
-                <ReceiptText
-                  className={`size-4 shrink-0 ${
-                    activeSection === "expense" ? "text-[#1A9E7A]" : "text-[#9A9AA3] group-hover:text-[#52525B]"
-                  }`}
-                />
-                <span className="truncate">지출 내역</span>
-              </span>
-              {unspecifiedCount > 0 && (
-                <span
-                  className="size-1.5 shrink-0 rounded-full bg-amber-500"
-                  title={`결제자 미지정 ${unspecifiedCount}건`}
-                />
-              )}
-            </button>
+        {/* 데스크톱 좌측 보더리스 세로 레일 (파스텔 세이지-틸 톤) */}
+        <div className="hidden xl:flex justify-end pr-8 sticky top-2">
+          <aside className="w-[168px] flex flex-col">
+            <div className="border-l-2 border-[#E3ECEA] space-y-1">
+              <button
+                type="button"
+                onClick={() => setActiveSection("expense")}
+                className={`group relative -ml-[2px] flex w-full items-center justify-between border-l-2 py-2.5 pl-4 pr-3 rounded-r-xl text-left text-[14px] transition cursor-pointer ${
+                  activeSection === "expense"
+                    ? "border-[#4CA69A] bg-[#EBF5F3]/90 font-extrabold text-[#1D4B45]"
+                    : "border-transparent font-semibold text-[#7A8583] hover:border-[#B6D8D2] hover:bg-[#EBF5F3]/50 hover:text-[#2E5751]"
+                }`}
+              >
+                <span className="inline-flex items-center gap-2.5 min-w-0">
+                  <ReceiptText
+                    className={`size-4 shrink-0 ${
+                      activeSection === "expense"
+                        ? "text-[#3B8E83]"
+                        : "text-[#9AA6A4] group-hover:text-[#4CA69A]"
+                    }`}
+                  />
+                  <span className="truncate">지출 내역</span>
+                </span>
+                {unspecifiedCount > 0 && (
+                  <span
+                    className="size-1.5 shrink-0 rounded-full bg-amber-500"
+                    title={`결제자 미지정 ${unspecifiedCount}건`}
+                  />
+                )}
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveSection("diary")}
-              className={`group flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[13.5px] font-bold transition cursor-pointer ${
-                activeSection === "diary"
-                  ? "bg-white text-[#18181B] shadow-xs ring-1 ring-[#E2E2DA]"
-                  : "text-[#6B6B73] hover:bg-white/75 hover:text-[#18181B]"
-              }`}
-            >
-              <span className="inline-flex items-center gap-2 min-w-0">
-                <BookOpenText
-                  className={`size-4 shrink-0 ${
-                    activeSection === "diary" ? "text-[#1A9E7A]" : "text-[#9A9AA3] group-hover:text-[#52525B]"
-                  }`}
-                />
-                <span className="truncate">여행 기록</span>
-              </span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setActiveSection("diary")}
+                className={`group relative -ml-[2px] flex w-full items-center justify-between border-l-2 py-2.5 pl-4 pr-3 rounded-r-xl text-left text-[14px] transition cursor-pointer ${
+                  activeSection === "diary"
+                    ? "border-[#4CA69A] bg-[#EBF5F3]/90 font-extrabold text-[#1D4B45]"
+                    : "border-transparent font-semibold text-[#7A8583] hover:border-[#B6D8D2] hover:bg-[#EBF5F3]/50 hover:text-[#2E5751]"
+                }`}
+              >
+                <span className="inline-flex items-center gap-2.5 min-w-0">
+                  <BookOpenText
+                    className={`size-4 shrink-0 ${
+                      activeSection === "diary"
+                        ? "text-[#3B8E83]"
+                        : "text-[#9AA6A4] group-hover:text-[#4CA69A]"
+                    }`}
+                  />
+                  <span className="truncate">여행 기록</span>
+                </span>
+              </button>
+            </div>
 
             {/* 여행 기록 본문 헤딩 바로가기 */}
             {activeSection === "diary" && tocHeadings.length > 0 && (
               <nav
                 aria-label="여행 기록 바로가기"
-                className="mt-1 ml-3.5 border-l border-[#E6E6DF] pl-2.5 space-y-0.5 max-h-[55vh] overflow-y-auto"
+                className="mt-3 ml-3 border-l border-[#DCE8E5] pl-3 space-y-0.5 max-h-[55vh] overflow-y-auto"
               >
                 {tocHeadings.map((h) => (
                   <button
@@ -632,10 +644,10 @@ export function TripRecordView({
                     type="button"
                     onClick={() => handleScrollToHeading(h.id)}
                     title={h.text}
-                    className={`block w-full truncate rounded-lg py-1 text-left transition cursor-pointer hover:bg-white/80 hover:text-[#148466] ${
+                    className={`block w-full truncate rounded-lg py-1 text-left transition cursor-pointer hover:bg-[#EBF5F3]/70 hover:text-[#2B7A70] ${
                       h.level === 3
-                        ? "pl-2.5 pr-1.5 text-[11.5px] font-medium text-[#8A8A93]"
-                        : "px-1.5 text-[12px] font-semibold text-[#52525B]"
+                        ? "pl-2.5 pr-1.5 text-[11.5px] font-medium text-[#8C9896]"
+                        : "px-1.5 text-[12px] font-semibold text-[#556B67]"
                     }`}
                   >
                     {h.text}
@@ -647,9 +659,10 @@ export function TripRecordView({
         </div>
 
         {/* 정중앙 실제 서비스 영역 */}
-        <div className="mx-auto w-full max-w-4xl min-w-0 space-y-6">
+        <div className="mx-auto w-full max-w-5xl min-w-0 space-y-6">
         {activeSection === "diary" ? (
           <TripDiaryEditor
+            tripId={tripId}
             tripTitle={tripTitle}
             destination={destination}
             dateRangeLabel={dateRangeLabel}
@@ -761,11 +774,11 @@ export function TripRecordView({
               onClick={() => setListViewMode("person")}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-extrabold transition cursor-pointer ${
                 listViewMode === "person"
-                  ? "bg-[#18181B] text-white"
-                  : "text-[#71717A] hover:text-[#18181B]"
+                  ? "bg-[#EBF5F3] text-[#1D4B45] ring-1 ring-[#8CC9C0]/55"
+                  : "text-[#7A8583] hover:text-[#1D4B45]"
               }`}
             >
-              <Users className="size-3.5" />
+              <Users className={`size-3.5 ${listViewMode === "person" ? "text-[#3B8E83]" : ""}`} />
               <span>사람별</span>
             </button>
             <button
@@ -776,11 +789,11 @@ export function TripRecordView({
               }}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-extrabold transition cursor-pointer ${
                 listViewMode === "day"
-                  ? "bg-[#18181B] text-white"
-                  : "text-[#71717A] hover:text-[#18181B]"
+                  ? "bg-[#EBF5F3] text-[#1D4B45] ring-1 ring-[#8CC9C0]/55"
+                  : "text-[#7A8583] hover:text-[#1D4B45]"
               }`}
             >
-              <Calendar className="size-3.5" />
+              <Calendar className={`size-3.5 ${listViewMode === "day" ? "text-[#3B8E83]" : ""}`} />
               <span>날짜별</span>
             </button>
           </div>
