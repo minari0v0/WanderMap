@@ -214,6 +214,39 @@ public class ItineraryService {
     }
 
     @Transactional
+    public TripItineraryResponse movePlaceToDay(Long tripId, Long itineraryPlaceId, int targetDayNumber, Long userId) {
+        Trip trip = tripAccessGuard.requireMember(tripId, userId);
+        List<ItineraryDay> days = ensureItineraryDays(trip);
+
+        ItineraryPlace place = itineraryPlaceRepository.findById(itineraryPlaceId)
+                .orElseThrow(() -> new NotFoundException("존재하지 않는 일정 장소입니다."));
+        if (place.getDay() == null || place.getDay().getTrip() == null
+                || !place.getDay().getTrip().getId().equals(trip.getId())) {
+            throw new NotFoundException("해당 여행의 장소가 아닙니다.");
+        }
+
+        ItineraryDay targetDay = days.stream()
+                .filter(d -> d.getDayNumber() == targetDayNumber)
+                .findFirst()
+                .orElseThrow(() -> new NotFoundException("존재하지 않는 일자입니다: Day " + targetDayNumber));
+
+        Long oldDayId = place.getDay().getId();
+        if (oldDayId.equals(targetDay.getId())) {
+            return buildItineraryResponse(trip, days, userId);
+        }
+
+        int nextOrder = itineraryPlaceRepository.findByDayIdOrderByVisitOrderAsc(targetDay.getId()).size() + 1;
+        place.moveToDay(targetDay, nextOrder);
+        itineraryPlaceRepository.flush();
+
+        sortAndReindexDayPlaces(oldDayId);
+        sortAndReindexDayPlaces(targetDay.getId());
+        tripExpenseRepository.updateDayNumberByItineraryPlaceId(itineraryPlaceId, targetDayNumber);
+
+        return buildItineraryResponse(trip, days, userId);
+    }
+
+    @Transactional
     public TripItineraryResponse addPlace(Long tripId, AddPlaceRequest req) {
         Trip trip = tripAccessGuard.requireMember(tripId, req.getUserId());
         User user = requireAuthenticatedUser(req.getUserId());

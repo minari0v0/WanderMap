@@ -429,4 +429,43 @@ class SecurityRegressionTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.deleted", is(true)));
     }
+
+    @Test
+    void movePlaceToDaySyncsLinkedExpenseAndTripStatusToggleWorks() throws Exception {
+        // 1. 여행 완료 상태 전환 (방장만 가능)
+        mockMvc.perform(patch("/api/trips/{tripId}/status", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + outsiderToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"COMPLETED\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/trips/{tripId}/status", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"COMPLETED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status", is("COMPLETED")));
+
+        // 2. Day 1 장소에 지출 연결 후 Day 2로 이동 → 장소와 지출 모두 Day 2로 이동
+        mockMvc.perform(post("/api/trips/{tripId}/expenses", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"dayNumber\":1,\"amount\":15000,\"currency\":\"KRW\",\"itineraryPlaceId\":" + ownerTripPlace.getId() + "}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/api/trips/{tripId}/itinerary/places/{placeId}/day", ownerTrip.getId(), ownerTripPlace.getId())
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"dayNumber\":2}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.days[0].places.length()", is(0)))
+                .andExpect(jsonPath("$.days[1].places[0].id", is(ownerTripPlace.getId().intValue())));
+
+        mockMvc.perform(get("/api/trips/{tripId}/expenses", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.days[0].items.length()", is(0)))
+                .andExpect(jsonPath("$.days[1].dayNumber", is(2)))
+                .andExpect(jsonPath("$.days[1].items[0].dayNumber", is(2)));
+    }
 }

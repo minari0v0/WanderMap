@@ -95,6 +95,11 @@ public class ItineraryPlace {
         this.visitOrder = visitOrder;
     }
 
+    public void moveToDay(ItineraryDay newDay, int visitOrder) {
+        this.day = newDay;
+        this.visitOrder = visitOrder;
+    }
+
     public void updateStatus(String status) {
         this.status = status;
     }

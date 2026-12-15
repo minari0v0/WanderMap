@@ -1,7 +1,14 @@
 "use client"
 
 import React, { useEffect, useRef, useState } from "react"
-import { LogOut, MoreHorizontal, Settings, Trash2 } from "lucide-react"
+import {
+  CheckCircle2,
+  LogOut,
+  MoreHorizontal,
+  RotateCcw,
+  Settings,
+  Trash2,
+} from "lucide-react"
 import { tripService, type TripResponse } from "@/lib/trip-service"
 import { TripSettingsModal } from "@/components/modals/trip-settings-modal"
 import { showConfirm, showToast } from "@/components/ui/system-alert"
@@ -53,6 +60,29 @@ export function TripManageMenu({
   const otherMembers = members.filter((m) => m.id !== currentUserId)
   const canLeave = !isOwner || otherMembers.length > 0
   const nextOwner = isOwner && otherMembers.length > 0 ? otherMembers[0] : null
+  const isCompleted = trip.status === "COMPLETED"
+
+  async function handleToggleStatus(e: React.MouseEvent) {
+    e.stopPropagation()
+    setIsOpen(false)
+    const nextStatus = isCompleted ? "PLANNING" : "COMPLETED"
+    setBusy(true)
+    try {
+      const updated = await tripService.updateTripStatus(trip.id, nextStatus)
+      onTripUpdated?.(updated)
+      window.dispatchEvent(new Event("wandermap:trips-updated"))
+      showToast(
+        nextStatus === "COMPLETED"
+          ? "여행을 완료 상태로 변경했습니다."
+          : "여행을 계획 중 상태로 되돌렸습니다.",
+        "success"
+      )
+    } catch {
+      showToast("여행 상태 변경에 실패했습니다.", "error")
+    } finally {
+      setBusy(false)
+    }
+  }
 
   function handleLeaveClick(e: React.MouseEvent) {
     e.stopPropagation()
@@ -168,18 +198,37 @@ export function TripManageMenu({
             }`}
           >
             {isOwner && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setIsOpen(false)
-                  setIsSettingsOpen(true)
-                }}
-                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-[#27272A] hover:bg-[#F4F4F0] transition cursor-pointer"
-              >
-                <Settings className="size-3.5 text-[#52525B]" />
-                <span>여행 설정</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setIsOpen(false)
+                    setIsSettingsOpen(true)
+                  }}
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-[#27272A] hover:bg-[#F4F4F0] transition cursor-pointer"
+                >
+                  <Settings className="size-3.5 text-[#52525B]" />
+                  <span>여행 설정</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleToggleStatus}
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-[#27272A] hover:bg-[#F4F4F0] transition cursor-pointer"
+                >
+                  {isCompleted ? (
+                    <>
+                      <RotateCcw className="size-3.5 text-[#52525B]" />
+                      <span>계획 중으로 변경</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="size-3.5 text-[#1A9E7A]" />
+                      <span>여행 완료 처리</span>
+                    </>
+                  )}
+                </button>
+              </>
             )}
 
             {canLeave && (

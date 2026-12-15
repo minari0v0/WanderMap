@@ -9,7 +9,6 @@ import com.wandermap.wandermap.domain.itinerary.ItineraryPlace;
 import com.wandermap.wandermap.domain.itinerary.ItineraryPlaceRepository;
 import com.wandermap.wandermap.domain.itinerary.ItineraryService;
 import com.wandermap.wandermap.domain.itinerary.PlaceVoteRepository;
-import com.wandermap.wandermap.domain.preference.PreferenceRepository;
 import com.wandermap.wandermap.domain.preference.UserTravelPreferenceResponse;
 import com.wandermap.wandermap.domain.preference.UserTravelPreferenceService;
 import com.wandermap.wandermap.global.exception.NotFoundException;
@@ -44,7 +43,6 @@ public class TripService {
     private final ItineraryPlaceRepository itineraryPlaceRepository;
     private final PlaceVoteRepository placeVoteRepository;
     private final TripExpenseRepository tripExpenseRepository;
-    private final PreferenceRepository preferenceRepository;
     private final UserTravelPreferenceService userTravelPreferenceService;
 
     @Transactional
@@ -201,6 +199,22 @@ public class TripService {
     }
 
     @Transactional
+    public TripResponse updateTripStatus(Long tripId, Long userId, String statusValue) {
+        Trip trip = tripAccessGuard.requireOwner(tripId, userId);
+        if (statusValue == null || statusValue.isBlank()) {
+            throw new IllegalArgumentException("변경할 여행 상태를 입력해 주세요.");
+        }
+        TripStatus nextStatus;
+        try {
+            nextStatus = TripStatus.valueOf(statusValue.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("지원하지 않는 여행 상태입니다: " + statusValue);
+        }
+        trip.updateStatus(nextStatus);
+        return toTripResponseWithPreferences(trip, tripMemberRepository.findByTripOrderByJoinedAtAsc(trip));
+    }
+
+    @Transactional
     public TripResponse regenerateInviteCode(Long tripId, Long userId) {
         Trip trip = tripAccessGuard.requireOwner(tripId, userId);
         String oldCode = trip.regenerateInviteCode();
@@ -277,7 +291,6 @@ public class TripService {
         }
 
         tripExpenseRepository.deleteByTripId(trip.getId());
-        preferenceRepository.deleteByTripId(trip.getId());
         tripMemberRepository.deleteByTrip(trip);
         tripRepository.delete(trip);
     }

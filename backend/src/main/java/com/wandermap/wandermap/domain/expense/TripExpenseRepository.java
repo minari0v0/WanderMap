@@ -29,4 +29,8 @@ public interface TripExpenseRepository extends JpaRepository<TripExpense, Long> 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE TripExpense e SET e.itineraryPlace = null WHERE e.itineraryPlace.id IN :itineraryPlaceIds")
     void clearItineraryPlaceByItineraryPlaceIdIn(@Param("itineraryPlaceIds") Collection<Long> itineraryPlaceIds);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE TripExpense e SET e.dayNumber = :dayNumber WHERE e.itineraryPlace.id = :itineraryPlaceId")
+    void updateDayNumberByItineraryPlaceId(@Param("itineraryPlaceId") Long itineraryPlaceId, @Param("dayNumber") Integer dayNumber);
 }

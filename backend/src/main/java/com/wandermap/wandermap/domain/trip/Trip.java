@@ -71,6 +71,12 @@ public class Trip {
         this.status = TripStatus.COMPLETED;
     }
 
+    public void updateStatus(TripStatus status) {
+        if (status != null) {
+            this.status = status;
+        }
+    }
+
     public void updateDetails(String title, String destination, LocalDate startDate, LocalDate endDate) {
         this.title = title;
         this.destination = destination;

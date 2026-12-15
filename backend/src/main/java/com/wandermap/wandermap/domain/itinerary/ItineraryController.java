@@ -74,6 +74,22 @@ public class ItineraryController {
         return ResponseEntity.ok(itineraryService.deletePlace(tripId, itineraryPlaceId, SecurityUtils.getCurrentUserId()));
     }
 
+    @PatchMapping("/places/{itineraryPlaceId}/day")
+    public ResponseEntity<TripItineraryResponse> movePlaceToDay(
+            @PathVariable Long tripId,
+            @PathVariable Long itineraryPlaceId,
+            @RequestBody Map<String, Object> body
+    ) {
+        Object rawDay = body != null ? body.get("dayNumber") : null;
+        if (rawDay == null) {
+            throw new IllegalArgumentException("이동할 일차(dayNumber)를 지정해 주세요.");
+        }
+        int dayNumber = Integer.parseInt(String.valueOf(rawDay));
+        return ResponseEntity.ok(
+                itineraryService.movePlaceToDay(tripId, itineraryPlaceId, dayNumber, SecurityUtils.getCurrentUserId())
+        );
+    }
+
     @PutMapping("/days/{dayNumber}/reorder")
     public ResponseEntity<TripItineraryResponse> reorderDayPlaces(
             @PathVariable Long tripId,

@@ -785,6 +785,27 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
     showToast("변경 사항이 시간순으로 반영되었습니다.", "success")
   }
 
+  async function handleMovePlaceToDay(placeId: string, targetDayNumber: number) {
+    if (isGuest || !currentUser || !trip || !/^\d+$/.test(placeId)) return
+    try {
+      const updated = await tripService.movePlaceToDay(
+        trip.id,
+        Number(placeId),
+        targetDayNumber
+      )
+      setItinerary(updated)
+      setActiveDay(targetDayNumber)
+      // 연결된 지출의 day_number도 서버에서 함께 이동되므로 지출 요약 갱신
+      tripService
+        .getExpenses(trip.id)
+        .then((exp) => setExpenseSummary(exp))
+        .catch(() => {})
+      showToast(`Day ${targetDayNumber}로 이동했습니다.`, "success")
+    } catch {
+      showToast("일차 이동에 실패했습니다.", "error")
+    }
+  }
+
   async function handleDeletePlace(placeId: string) {
     if (isGuest || !currentUser) {
       requireLoginToast()
@@ -1164,6 +1185,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
               }}
               onAddPlaceSubmit={handleAddPlaceSubmit}
               onUpdatePlaceDiary={handleUpdatePlaceDiary}
+              onMovePlaceToDay={handleMovePlaceToDay}
               onDeletePlace={handleDeletePlace}
               expenseSummary={expenseSummary}
               tripMembers={trip.members}

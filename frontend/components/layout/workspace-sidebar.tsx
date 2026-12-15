@@ -522,6 +522,11 @@ export function WorkspaceSidebar({
                         {durationLabel}
                       </span>
                     )}
+                    {trip.status === "COMPLETED" && (
+                      <span className="px-2 py-0.5 rounded-lg bg-[#EBF5F3] text-[#1D4B45] text-[11px] font-extrabold shrink-0">
+                        완료
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">

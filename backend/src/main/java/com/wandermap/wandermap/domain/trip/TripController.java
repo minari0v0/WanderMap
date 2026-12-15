@@ -77,6 +77,17 @@ public class TripController {
         return ResponseEntity.ok(response);
     }
 
+    @PatchMapping("/{tripId}/status")
+    public ResponseEntity<TripResponse> updateTripStatus(
+            @PathVariable Long tripId,
+            @RequestBody java.util.Map<String, String> body
+    ) {
+        String status = body != null ? body.get("status") : null;
+        return ResponseEntity.ok(
+                tripService.updateTripStatus(tripId, SecurityUtils.getCurrentUserId(), status)
+        );
+    }
+
     @PostMapping("/{tripId}/invite-code/regenerate")
     public ResponseEntity<TripResponse> regenerateInviteCode(@PathVariable Long tripId) {
         TripResponse response = tripService.regenerateInviteCode(

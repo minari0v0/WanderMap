@@ -632,4 +632,27 @@ export const tripService = {
     )
     return response.data
   },
+
+  updateTripStatus: async (
+    tripId: number,
+    status: "PLANNING" | "COMPLETED"
+  ): Promise<TripResponse> => {
+    const response = await apiClient.patch<TripResponse>(
+      `/api/trips/${tripId}/status`,
+      { status }
+    )
+    return response.data
+  },
+
+  movePlaceToDay: async (
+    tripId: number,
+    itineraryPlaceId: number,
+    dayNumber: number
+  ): Promise<TripItineraryResponse> => {
+    const response = await apiClient.patch<TripItineraryResponse>(
+      `/api/trips/${tripId}/itinerary/places/${itineraryPlaceId}/day`,
+      { dayNumber }
+    )
+    return response.data
+  },
 }

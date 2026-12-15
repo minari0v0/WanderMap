@@ -57,6 +57,7 @@ export interface ItineraryTimelineProps {
     time: string
   }) => Promise<void> | void
   onUpdatePlaceDiary?: (placeId: string, payload: UpdatePlaceDiaryPayload) => Promise<void>
+  onMovePlaceToDay?: (placeId: string, targetDayNumber: number) => Promise<void>
   onDeletePlace?: (placeId: string) => Promise<void>
   expenseSummary?: TripExpenseSummaryResponse | null
   tripMembers?: TripMemberItem[]
@@ -101,6 +102,7 @@ export function ItineraryTimeline({
   onOpenAddPlaceModal,
   onAddPlaceSubmit,
   onUpdatePlaceDiary,
+  onMovePlaceToDay,
   onDeletePlace,
   expenseSummary,
   tripMembers,
@@ -524,6 +526,8 @@ export function ItineraryTimeline({
             onBackToList={onCloseDetailView}
             onVote={onVote}
             onSaveDiary={onUpdatePlaceDiary}
+            totalDays={totalDays}
+            onMovePlaceToDay={onMovePlaceToDay}
             onAddExpenseForPlace={(placeId) => {
               onCloseDetailView()
               setPreselectedExpensePlaceId(placeId)
