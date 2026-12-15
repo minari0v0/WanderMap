@@ -29,9 +29,11 @@ import {
 import { UserAvatar } from "@/components/ui/user-avatar"
 import { tripService, type TripResponse } from "@/lib/trip-service"
 import { Tooltip } from "@/components/ui/tooltip"
+import { TripManageMenu } from "@/components/trip-detail/trip-manage-menu"
 import { showToast, showConfirm } from "@/components/ui/system-alert"
 import { DateRangePicker, parseDateRangeInfo } from "@/components/ui/date-range-picker"
 import { ProfileEditModal } from "@/components/modals/profile-edit-modal"
+import { PassportProfileModal } from "@/components/modals/passport-profile-modal"
 
 export interface WorkspaceSidebarProps {
   currentTripId?: string | number
@@ -101,8 +103,14 @@ export function WorkspaceSidebar({
   const [showInternalDatePicker, setShowInternalDatePicker] = useState(false)
   const [isCreatingTrip, setIsCreatingTrip] = useState(false)
 
-  // 프로필 설정 모달 상태 (프로필 영역 클릭 시 오픈)
+  // 여권 미니 프로필 & 프로필 설정 모달 상태
+  const [isPassportModalOpen, setIsPassportModalOpen] = useState(false)
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false)
+
+  function handleOpenPassportModal() {
+    setIsMobileOpen(false)
+    setIsPassportModalOpen(true)
+  }
 
   function handleOpenProfileModal() {
     setIsMobileOpen(false)
@@ -516,7 +524,28 @@ export function WorkspaceSidebar({
                     )}
                   </div>
 
-                  <ChevronRight className="size-4 text-[#C8C8C0] group-hover:text-[#1A9E7A] group-hover:translate-x-0.5 transition shrink-0" />
+                  <div className="flex items-center gap-1 shrink-0">
+                    <TripManageMenu
+                      trip={trip}
+                      currentUserId={user?.id}
+                      buttonClassName="flex size-6 items-center justify-center rounded-lg text-[#8A8A93] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-[#E2E2DA]/60 hover:text-[#18181B] transition cursor-pointer"
+                      onTripUpdated={(updated) => {
+                        setTrips((prev) =>
+                          prev.map((t) => (t.id === updated.id ? updated : t))
+                        )
+                        if (isCurrent && updated.inviteCode !== trip.inviteCode) {
+                          router.replace(`/trips/${updated.inviteCode}`)
+                        }
+                      }}
+                      onTripRemoved={(removedId) => {
+                        setTrips((prev) => prev.filter((t) => t.id !== removedId))
+                        if (isCurrent) {
+                          router.push("/dashboard")
+                        }
+                      }}
+                    />
+                    <ChevronRight className="size-4 text-[#C8C8C0] group-hover:text-[#1A9E7A] group-hover:translate-x-0.5 transition shrink-0" />
+                  </div>
                 </div>
 
                 <h4 className="truncate font-bold text-[15px] text-[#18181B] group-hover:text-[#1A9E7A] transition">
@@ -538,10 +567,10 @@ export function WorkspaceSidebar({
         {user ? (
           isCollapsed ? (
             <div className="w-[74px] py-3 flex flex-col items-center gap-2 shrink-0">
-              <Tooltip content={`${user.nickname} (프로필 설정)`} side="right">
+              <Tooltip content={`${user.nickname} (내 여권)`} side="right">
                 <button
                   type="button"
-                  onClick={handleOpenProfileModal}
+                  onClick={handleOpenPassportModal}
                   className="rounded-full cursor-pointer"
                 >
                   <UserAvatar
@@ -569,11 +598,11 @@ export function WorkspaceSidebar({
             </div>
           ) : (
             <div className="w-80 p-4 flex items-center justify-between gap-2 shrink-0">
-              {/* 좌측: (프로필사진, 닉네임, 이메일) 클릭 시 프로필 설정 모달 오픈 */}
+              {/* 좌측: (프로필사진, 닉네임, 이메일) 클릭 시 여권 미니 프로필 오픈 */}
               <div
-                onClick={handleOpenProfileModal}
+                onClick={handleOpenPassportModal}
                 className="flex items-center gap-3 min-w-0 flex-1 p-1.5 rounded-2xl hover:bg-slate-100/90 transition cursor-pointer group"
-                title="클릭하여 프로필 설정 열기"
+                title="클릭하여 내 여권 프로필 보기"
               >
                 <UserAvatar
                   profileImage={user.profileImage}
@@ -872,8 +901,20 @@ export function WorkspaceSidebar({
       )}
 
       {/* =====================================================================
-          모달 3: 프로필 설정 모달 (사이드바 프로필 영역 클릭 시 오픈)
+          모달 3: 원더맵 여권 미니 프로필 & 프로필 설정 모달
          ===================================================================== */}
+      <PassportProfileModal
+        isOpen={isPassportModalOpen}
+        user={user}
+        trips={trips}
+        onClose={() => setIsPassportModalOpen(false)}
+        onUserUpdated={(updated) => setUser(updated)}
+        onNavigateMyPage={() => {
+          setIsMobileOpen(false)
+          router.push("/mypage")
+        }}
+      />
+
       <ProfileEditModal
         isOpen={isProfileModalOpen}
         onClose={() => setIsProfileModalOpen(false)}
