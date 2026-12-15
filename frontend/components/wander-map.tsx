@@ -642,15 +642,19 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
     )
   }
 
-  async function handleSaveTripDiary(nextMemo: string) {
-    if (!trip || isGuest || !currentUser) return
-    try {
-      const updated = await tripService.updateTripDiary(trip.id, nextMemo)
-      setTrip(updated)
-      showToast("여행기가 저장되었습니다.", "success")
-    } catch {
-      showToast("여행기 저장에 실패했습니다.", "error")
-      throw new Error("save-diary-failed")
+  async function handleSaveTripDiary(payload: {
+    diaryMemo: string
+    baseUpdatedAt?: string | null
+    force?: boolean
+  }) {
+    if (!trip || isGuest || !currentUser) {
+      throw new Error("unauthorized-diary-save")
+    }
+    const updated = await tripService.updateTripDiary(trip.id, payload)
+    setTrip(updated)
+    return {
+      diaryMemo: updated.diaryMemo ?? "",
+      diaryUpdatedAt: updated.diaryUpdatedAt ?? null,
     }
   }
 
@@ -1150,6 +1154,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
         {activeMainTab === "record" &&
           (isMember && !readOnly ? (
             <TripRecordView
+              tripId={trip.id}
               tripTitle={cleanTitle}
               destination={trip.destination}
               dateRangeLabel={periodInfo.rangeText}

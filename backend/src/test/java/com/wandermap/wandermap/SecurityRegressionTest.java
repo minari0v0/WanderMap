@@ -310,4 +310,41 @@ class SecurityRegressionTest {
                 .andExpect(jsonPath("$.trip.diaryMemo").doesNotExist())
                 .andExpect(jsonPath("$.trip.diaryUpdatedAt").doesNotExist());
     }
+
+    @Test
+    void tripDiaryOptimisticConflictForceOverwriteAndLengthLimit() throws Exception {
+        // 1. 최초 저장 성공
+        mockMvc.perform(patch("/api/trips/{tripId}/diary", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"diaryMemo\":\"첫 번째 저장\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.diaryMemo", is("첫 번째 저장")));
+
+        // 2. 오래된 baseUpdatedAt으로 저장 시도 → 409 Conflict + 최신 서버 내용 반환
+        mockMvc.perform(patch("/api/trips/{tripId}/diary", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"diaryMemo\":\"충돌 내용\",\"baseUpdatedAt\":\"2020-01-01T00:00:00\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code", is("DIARY_CONFLICT")))
+                .andExpect(jsonPath("$.diaryMemo", is("첫 번째 저장")))
+                .andExpect(jsonPath("$.diaryUpdatedAt").isNotEmpty());
+
+        // 3. force: true → 충돌 무시하고 덮어쓰기 성공
+        mockMvc.perform(patch("/api/trips/{tripId}/diary", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"diaryMemo\":\"강제 덮어쓰기\",\"baseUpdatedAt\":\"2020-01-01T00:00:00\",\"force\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.diaryMemo", is("강제 덮어쓰기")));
+
+        // 4. 50,000자 초과 → 400 Bad Request
+        String tooLong = "a".repeat(50_001);
+        mockMvc.perform(patch("/api/trips/{tripId}/diary", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"diaryMemo\":\"" + tooLong + "\",\"force\":true}"))
+                .andExpect(status().isBadRequest());
+    }
 }

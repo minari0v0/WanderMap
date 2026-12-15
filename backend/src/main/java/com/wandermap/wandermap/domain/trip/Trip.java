@@ -10,6 +10,7 @@ import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Entity
@@ -72,6 +73,6 @@ public class Trip {
 
     public void updateDiaryMemo(String diaryMemo) {
         this.diaryMemo = diaryMemo;
-        this.diaryUpdatedAt = LocalDateTime.now();
+        this.diaryUpdatedAt = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
     }
 }

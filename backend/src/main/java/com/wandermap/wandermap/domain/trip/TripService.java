@@ -11,6 +11,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -77,9 +79,32 @@ public class TripService {
         return toTripResponseWithPreferences(trip, tripMemberRepository.findByTrip(trip));
     }
 
+    private static final int MAX_DIARY_LENGTH = 50_000;
+
     @Transactional
-    public TripResponse updateTripDiary(Long tripId, Long userId, String diaryMemo) {
+    public TripResponse updateTripDiary(Long tripId, Long userId, TripDiaryUpdateRequest request) {
+        String diaryMemo = request != null ? request.getDiaryMemo() : null;
+        if (diaryMemo != null && diaryMemo.length() > MAX_DIARY_LENGTH) {
+            throw new IllegalArgumentException("여행 기록은 최대 50,000자까지 작성할 수 있습니다.");
+        }
+
         Trip trip = tripAccessGuard.requireMember(tripId, userId);
+
+        boolean force = request != null && request.isForce();
+        if (!force && trip.getDiaryUpdatedAt() != null) {
+            LocalDateTime serverUpdatedAt = trip.getDiaryUpdatedAt().truncatedTo(ChronoUnit.MILLIS);
+            LocalDateTime clientBase = request != null && request.getBaseUpdatedAt() != null
+                    ? request.getBaseUpdatedAt().truncatedTo(ChronoUnit.MILLIS)
+                    : null;
+            if (clientBase == null || !serverUpdatedAt.equals(clientBase)) {
+                throw new DiaryConflictException(
+                        "다른 멤버가 방금 여행 기록을 수정했습니다.",
+                        trip.getDiaryMemo(),
+                        trip.getDiaryUpdatedAt()
+                );
+            }
+        }
+
         trip.updateDiaryMemo(diaryMemo);
         return toTripResponseWithPreferences(trip, tripMemberRepository.findByTrip(trip));
     }

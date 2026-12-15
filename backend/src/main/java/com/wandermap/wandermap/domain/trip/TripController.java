@@ -59,7 +59,7 @@ public class TripController {
         TripResponse response = tripService.updateTripDiary(
                 tripId,
                 SecurityUtils.getCurrentUserId(),
-                request != null ? request.getDiaryMemo() : null
+                request
         );
         return ResponseEntity.ok(response);
     }

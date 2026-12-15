@@ -578,10 +578,11 @@ export const tripService = {
     return response.data
   },
 
-  updateTripDiary: async (tripId: number, diaryMemo: string): Promise<TripResponse> => {
-    const response = await apiClient.patch<TripResponse>(`/api/trips/${tripId}/diary`, {
-      diaryMemo,
-    })
+  updateTripDiary: async (
+    tripId: number,
+    payload: { diaryMemo: string; baseUpdatedAt?: string | null; force?: boolean }
+  ): Promise<TripResponse> => {
+    const response = await apiClient.patch<TripResponse>(`/api/trips/${tripId}/diary`, payload)
     return response.data
   },
 }
