@@ -2,7 +2,14 @@ package com.wandermap.wandermap.domain.trip;
 
 import com.wandermap.wandermap.domain.auth.User;
 import com.wandermap.wandermap.domain.auth.UserRepository;
+import com.wandermap.wandermap.domain.expense.TripExpenseRepository;
+import com.wandermap.wandermap.domain.itinerary.ItineraryDay;
+import com.wandermap.wandermap.domain.itinerary.ItineraryDayRepository;
+import com.wandermap.wandermap.domain.itinerary.ItineraryPlace;
+import com.wandermap.wandermap.domain.itinerary.ItineraryPlaceRepository;
 import com.wandermap.wandermap.domain.itinerary.ItineraryService;
+import com.wandermap.wandermap.domain.itinerary.PlaceVoteRepository;
+import com.wandermap.wandermap.domain.preference.PreferenceRepository;
 import com.wandermap.wandermap.domain.preference.UserTravelPreferenceResponse;
 import com.wandermap.wandermap.domain.preference.UserTravelPreferenceService;
 import com.wandermap.wandermap.global.exception.NotFoundException;
@@ -11,12 +18,16 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -29,6 +40,11 @@ public class TripService {
     private final UserRepository userRepository;
     private final TripInviteCacheStore tripInviteCacheStore;
     private final ItineraryService itineraryService;
+    private final ItineraryDayRepository itineraryDayRepository;
+    private final ItineraryPlaceRepository itineraryPlaceRepository;
+    private final PlaceVoteRepository placeVoteRepository;
+    private final TripExpenseRepository tripExpenseRepository;
+    private final PreferenceRepository preferenceRepository;
     private final UserTravelPreferenceService userTravelPreferenceService;
 
     @Transactional
@@ -107,6 +123,178 @@ public class TripService {
 
         trip.updateDiaryMemo(diaryMemo);
         return toTripResponseWithPreferences(trip, tripMemberRepository.findByTrip(trip));
+    }
+
+    @Transactional
+    public TripResponse updateTrip(Long tripId, Long userId, TripUpdateRequest request) {
+        Trip trip = tripAccessGuard.requireOwner(tripId, userId);
+        if (request == null) {
+            throw new IllegalArgumentException("수정할 여행 정보를 입력해 주세요.");
+        }
+
+        String title = request.getTitle() != null ? request.getTitle().trim() : trip.getTitle();
+        String destination = request.getDestination() != null ? request.getDestination().trim() : trip.getDestination();
+        LocalDate startDate = request.getStartDate() != null ? request.getStartDate() : trip.getStartDate();
+        LocalDate endDate = request.getEndDate() != null ? request.getEndDate() : trip.getEndDate();
+
+        if (title.isEmpty() || title.length() > 100) {
+            throw new IllegalArgumentException("여행 제목은 1~100자 사이로 입력해 주세요.");
+        }
+        if (destination.isEmpty() || destination.length() > 50) {
+            throw new IllegalArgumentException("여행지는 1~50자 사이로 입력해 주세요.");
+        }
+        if (endDate.isBefore(startDate)) {
+            throw new IllegalArgumentException("종료일은 시작일보다 빠를 수 없습니다.");
+        }
+
+        int newTotalDays = (int) ChronoUnit.DAYS.between(startDate, endDate) + 1;
+        if (newTotalDays > 30) {
+            throw new IllegalArgumentException("여행 기간은 최대 30일까지 설정할 수 있습니다.");
+        }
+
+        List<ItineraryDay> existingDays = itineraryDayRepository.findByTripIdOrderByDayNumberAsc(trip.getId());
+        List<ItineraryDay> daysToRemove = new ArrayList<>();
+        List<Integer> blockedDayNumbers = new ArrayList<>();
+
+        for (ItineraryDay day : existingDays) {
+            if (day.getDayNumber() > newTotalDays) {
+                List<ItineraryPlace> places = itineraryPlaceRepository.findByDayIdOrderByVisitOrderAsc(day.getId());
+                if (!places.isEmpty()) {
+                    blockedDayNumbers.add(day.getDayNumber());
+                } else {
+                    daysToRemove.add(day);
+                }
+            }
+        }
+
+        if (!blockedDayNumbers.isEmpty()) {
+            String dayList = blockedDayNumbers.stream()
+                    .map(n -> "Day " + n)
+                    .collect(Collectors.joining(", "));
+            throw new IllegalArgumentException(dayList + "에 등록된 장소가 있어요. 먼저 장소를 옮기거나 삭제해 주세요.");
+        }
+
+        if (!daysToRemove.isEmpty()) {
+            itineraryDayRepository.deleteAll(daysToRemove);
+        }
+
+        Map<Integer, ItineraryDay> keptByNumber = existingDays.stream()
+                .filter(d -> d.getDayNumber() <= newTotalDays)
+                .collect(Collectors.toMap(ItineraryDay::getDayNumber, d -> d, (a, b) -> a));
+
+        for (int dayNum = 1; dayNum <= newTotalDays; dayNum++) {
+            LocalDate targetDate = startDate.plusDays(dayNum - 1L);
+            ItineraryDay existing = keptByNumber.get(dayNum);
+            if (existing != null) {
+                existing.updateDate(targetDate);
+            } else if (!existingDays.isEmpty()) {
+                itineraryDayRepository.save(ItineraryDay.builder()
+                        .trip(trip)
+                        .dayNumber(dayNum)
+                        .date(targetDate)
+                        .build());
+            }
+        }
+
+        trip.updateDetails(title, destination, startDate, endDate);
+        return toTripResponseWithPreferences(trip, tripMemberRepository.findByTripOrderByJoinedAtAsc(trip));
+    }
+
+    @Transactional
+    public TripResponse regenerateInviteCode(Long tripId, Long userId) {
+        Trip trip = tripAccessGuard.requireOwner(tripId, userId);
+        String oldCode = trip.regenerateInviteCode();
+        tripInviteCacheStore.evict(oldCode);
+        tripInviteCacheStore.cache(trip.getInviteCode(), trip.getId());
+        return toTripResponseWithPreferences(trip, tripMemberRepository.findByTripOrderByJoinedAtAsc(trip));
+    }
+
+    @Transactional
+    public Map<String, Object> leaveTrip(Long tripId, Long userId) {
+        Trip trip = tripAccessGuard.requireMember(tripId, userId);
+        List<TripMember> orderedMembers = tripMemberRepository.findByTripOrderByJoinedAtAsc(trip);
+
+        TripMember me = orderedMembers.stream()
+                .filter(m -> m.getUser() != null && Objects.equals(m.getUser().getId(), userId))
+                .findFirst()
+                .orElseThrow(() -> new NotFoundException("여행 멤버 정보를 찾을 수 없습니다."));
+
+        List<TripMember> others = orderedMembers.stream()
+                .filter(m -> m.getUser() != null && !Objects.equals(m.getUser().getId(), userId))
+                .toList();
+
+        String newOwnerNickname = null;
+        if (me.getRole() == TripRole.OWNER) {
+            if (others.isEmpty()) {
+                throw new IllegalArgumentException("혼자 남은 방장은 여행을 나갈 수 없습니다. 여행 삭제를 이용해 주세요.");
+            }
+            TripMember nextOwner = others.get(0);
+            nextOwner.updateRole(TripRole.OWNER);
+            trip.transferOwner(nextOwner.getUser());
+            newOwnerNickname = nextOwner.getUser().getNickname();
+        }
+
+        deleteMemberVotesInTrip(trip.getId(), userId);
+        tripMemberRepository.delete(me);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("left", true);
+        result.put("newOwnerNickname", newOwnerNickname);
+        return result;
+    }
+
+    @Transactional
+    public TripResponse removeMember(Long tripId, Long ownerUserId, Long targetUserId) {
+        Trip trip = tripAccessGuard.requireOwner(tripId, ownerUserId);
+        if (Objects.equals(ownerUserId, targetUserId)) {
+            throw new IllegalArgumentException("본인은 내보낼 수 없습니다. 여행 나가기를 이용해 주세요.");
+        }
+        TripMember target = tripMemberRepository.findByTripIdAndUserId(tripId, targetUserId)
+                .orElseThrow(() -> new NotFoundException("해당 멤버를 여행에서 찾을 수 없습니다."));
+
+        deleteMemberVotesInTrip(trip.getId(), targetUserId);
+        tripMemberRepository.delete(target);
+
+        return toTripResponseWithPreferences(trip, tripMemberRepository.findByTripOrderByJoinedAtAsc(trip));
+    }
+
+    @Transactional
+    public void deleteTrip(Long tripId, Long userId) {
+        Trip trip = tripAccessGuard.requireOwner(tripId, userId);
+        tripInviteCacheStore.evict(trip.getInviteCode());
+
+        List<ItineraryDay> days = itineraryDayRepository.findByTripIdOrderByDayNumberAsc(trip.getId());
+        List<Long> dayIds = days.stream().map(ItineraryDay::getId).toList();
+        if (!dayIds.isEmpty()) {
+            List<ItineraryPlace> places = itineraryPlaceRepository.findByDayIdInOrderByVisitOrderAsc(dayIds);
+            List<Long> placeIds = places.stream().map(ItineraryPlace::getId).toList();
+            if (!placeIds.isEmpty()) {
+                placeVoteRepository.deleteByItineraryPlaceIdIn(placeIds);
+                tripExpenseRepository.clearItineraryPlaceByItineraryPlaceIdIn(placeIds);
+            }
+            itineraryPlaceRepository.deleteByDayIdIn(dayIds);
+            itineraryDayRepository.deleteByTripId(trip.getId());
+        }
+
+        tripExpenseRepository.deleteByTripId(trip.getId());
+        preferenceRepository.deleteByTripId(trip.getId());
+        tripMemberRepository.deleteByTrip(trip);
+        tripRepository.delete(trip);
+    }
+
+    private void deleteMemberVotesInTrip(Long tripId, Long userId) {
+        List<ItineraryDay> days = itineraryDayRepository.findByTripIdOrderByDayNumberAsc(tripId);
+        List<Long> dayIds = days.stream().map(ItineraryDay::getId).toList();
+        if (dayIds.isEmpty()) {
+            return;
+        }
+        List<Long> placeIds = itineraryPlaceRepository.findByDayIdInOrderByVisitOrderAsc(dayIds)
+                .stream()
+                .map(ItineraryPlace::getId)
+                .toList();
+        if (!placeIds.isEmpty()) {
+            placeVoteRepository.deleteByItineraryPlaceIdInAndUserId(placeIds, userId);
+        }
     }
 
     public TripResponse getTrip(Long id, Long userId) {

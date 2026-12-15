@@ -10,6 +10,7 @@ import {
 } from "@/components/trip-detail/itinerary-timeline"
 import { AddPlaceModal } from "@/components/trip-detail/add-place-modal"
 import { TripRecordView } from "@/components/trip-detail/trip-record-view"
+import { TripManageMenu } from "@/components/trip-detail/trip-manage-menu"
 import { GuestLockNotice } from "@/components/trip-detail/guest-lock-notice"
 import {
   tripService,
@@ -235,7 +236,11 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
     setCurrentUser(user)
 
     function handleUserUpdated(e: Event) {
-      const customEvent = e as CustomEvent<UserResponse | null>
+      const customEvent = e as CustomEvent<UserResponse | null | undefined>
+      if (customEvent.detail === undefined) {
+        setCurrentUser(authService.getSession())
+        return
+      }
       setCurrentUser(customEvent.detail)
     }
     window.addEventListener("wandermap:user-updated", handleUserUpdated)
@@ -1003,6 +1008,35 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
                   currentUserRole={currentUserRole}
                   members={trip.members}
                   onCopySuccess={(msg) => showToast(msg, "success")}
+                />
+
+                <TripManageMenu
+                  trip={trip}
+                  currentUserId={currentUser?.id}
+                  onTripUpdated={async (updated) => {
+                    const datesChanged =
+                      updated.startDate !== trip.startDate ||
+                      updated.endDate !== trip.endDate
+                    const codeChanged = updated.inviteCode !== trip.inviteCode
+                    setTrip(updated)
+                    if (datesChanged) {
+                      try {
+                        const refreshed = await tripService.getItinerary(updated.id)
+                        setItinerary(refreshed)
+                        setActiveDay((prev) =>
+                          Math.min(prev, Math.max(1, refreshed.totalDays))
+                        )
+                      } catch {
+                        // 무시
+                      }
+                    }
+                    if (codeChanged) {
+                      router.replace(`/trips/${updated.inviteCode}`)
+                    }
+                  }}
+                  onTripRemoved={() => {
+                    router.push("/dashboard")
+                  }}
                 />
               </>
             )}

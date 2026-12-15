@@ -45,5 +45,9 @@ public class ItineraryDay {
     public void updateMemo(String memo) {
         this.memo = memo;
     }
+
+    public void updateDate(LocalDate date) {
+        this.date = date;
+    }
 }
 

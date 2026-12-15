@@ -44,4 +44,8 @@ public class TripMember {
         this.user = user;
         this.role = role;
     }
+
+    public void updateRole(TripRole role) {
+        this.role = role;
+    }
 }

@@ -63,4 +63,50 @@ public class TripController {
         );
         return ResponseEntity.ok(response);
     }
+
+    @PatchMapping("/{tripId}")
+    public ResponseEntity<TripResponse> updateTrip(
+            @PathVariable Long tripId,
+            @RequestBody TripUpdateRequest request
+    ) {
+        TripResponse response = tripService.updateTrip(
+                tripId,
+                SecurityUtils.getCurrentUserId(),
+                request
+        );
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/{tripId}/invite-code/regenerate")
+    public ResponseEntity<TripResponse> regenerateInviteCode(@PathVariable Long tripId) {
+        TripResponse response = tripService.regenerateInviteCode(
+                tripId,
+                SecurityUtils.getCurrentUserId()
+        );
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/{tripId}/leave")
+    public ResponseEntity<java.util.Map<String, Object>> leaveTrip(@PathVariable Long tripId) {
+        return ResponseEntity.ok(tripService.leaveTrip(tripId, SecurityUtils.getCurrentUserId()));
+    }
+
+    @DeleteMapping("/{tripId}/members/{memberUserId}")
+    public ResponseEntity<TripResponse> removeMember(
+            @PathVariable Long tripId,
+            @PathVariable Long memberUserId
+    ) {
+        TripResponse response = tripService.removeMember(
+                tripId,
+                SecurityUtils.getCurrentUserId(),
+                memberUserId
+        );
+        return ResponseEntity.ok(response);
+    }
+
+    @DeleteMapping("/{tripId}")
+    public ResponseEntity<java.util.Map<String, Object>> deleteTrip(@PathVariable Long tripId) {
+        tripService.deleteTrip(tripId, SecurityUtils.getCurrentUserId());
+        return ResponseEntity.ok(java.util.Map.of("deleted", true));
+    }
 }

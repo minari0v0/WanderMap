@@ -347,4 +347,86 @@ class SecurityRegressionTest {
                         .content("{\"diaryMemo\":\"" + tooLong + "\",\"force\":true}"))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void tripManagementOwnerGuardDateShrinkRegenerateLeaveAndDelete() throws Exception {
+        // 1. 비멤버/비방장은 수정·재발급·삭제 모두 403
+        mockMvc.perform(patch("/api/trips/{tripId}", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + outsiderToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"해킹\",\"destination\":\"부산\",\"startDate\":\"2026-05-01\",\"endDate\":\"2026-05-03\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/trips/{tripId}/invite-code/regenerate", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + outsiderToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/trips/{tripId}", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + outsiderToken))
+                .andExpect(status().isForbidden());
+
+        // 2. Day 3에 장소 추가 후 기간을 2일로 축소 시도 → 400 차단
+        ItineraryDay day3 = itineraryDayRepository.save(ItineraryDay.builder()
+                .trip(ownerTrip)
+                .dayNumber(3)
+                .date(LocalDate.of(2026, 5, 3))
+                .build());
+        Place extraPlace = placeRepository.save(Place.builder()
+                .googlePlaceId("g-place-day3")
+                .name("도쿄타워")
+                .category("명소")
+                .address("도쿄")
+                .build());
+        itineraryPlaceRepository.save(ItineraryPlace.builder()
+                .day(day3)
+                .place(extraPlace)
+                .visitOrder(1)
+                .build());
+
+        mockMvc.perform(patch("/api/trips/{tripId}", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"도쿄 수정\",\"destination\":\"도쿄\",\"startDate\":\"2026-05-01\",\"endDate\":\"2026-05-02\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("Day 3")));
+
+        // 3. 기간 유지 제목 수정 → 200 성공
+        mockMvc.perform(patch("/api/trips/{tripId}", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"도쿄 리뉴얼\",\"destination\":\"도쿄\",\"startDate\":\"2026-05-01\",\"endDate\":\"2026-05-04\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title", is("도쿄 리뉴얼")));
+
+        // 4. 초대 코드 재발급 → 이전 코드 공유 링크 404
+        String oldInviteCode = ownerTrip.getInviteCode();
+        mockMvc.perform(post("/api/trips/{tripId}/invite-code/regenerate", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/trips/shared/{inviteCode}", oldInviteCode))
+                .andExpect(status().isNotFound());
+
+        // 5. 혼자 남은 방장은 나가기 400 차단
+        mockMvc.perform(post("/api/trips/{tripId}/leave", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isBadRequest());
+
+        // 6. 멤버 합류 후 방장 나가기 → 합류 멤버에게 방장 자동 위임
+        tripMemberRepository.save(TripMember.builder()
+                .trip(ownerTrip)
+                .user(outsiderUser)
+                .role(TripRole.MEMBER)
+                .build());
+        mockMvc.perform(post("/api/trips/{tripId}/leave", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.left", is(true)))
+                .andExpect(jsonPath("$.newOwnerNickname", is("외부유저")));
+
+        // 7. 새 방장(outsider)이 여행 삭제 → 200 성공
+        mockMvc.perform(delete("/api/trips/{tripId}", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + outsiderToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deleted", is(true)));
+    }
 }

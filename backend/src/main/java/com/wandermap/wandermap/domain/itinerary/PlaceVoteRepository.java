@@ -12,6 +12,7 @@ public interface PlaceVoteRepository extends JpaRepository<PlaceVote, Long> {
     Optional<PlaceVote> findByItineraryPlaceIdAndUserId(Long itineraryPlaceId, Long userId);
     void deleteByItineraryPlaceId(Long itineraryPlaceId);
     void deleteByItineraryPlaceIdIn(List<Long> itineraryPlaceIds);
+    void deleteByItineraryPlaceIdInAndUserId(List<Long> itineraryPlaceIds, Long userId);
     void deleteByUserId(Long userId);
 }
 

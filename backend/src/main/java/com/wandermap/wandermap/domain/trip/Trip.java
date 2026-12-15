@@ -71,6 +71,23 @@ public class Trip {
         this.status = TripStatus.COMPLETED;
     }
 
+    public void updateDetails(String title, String destination, LocalDate startDate, LocalDate endDate) {
+        this.title = title;
+        this.destination = destination;
+        this.startDate = startDate;
+        this.endDate = endDate;
+    }
+
+    public String regenerateInviteCode() {
+        String previous = this.inviteCode;
+        this.inviteCode = UUID.randomUUID().toString();
+        return previous;
+    }
+
+    public void transferOwner(User newOwner) {
+        this.createdBy = newOwner;
+    }
+
     public void updateDiaryMemo(String diaryMemo) {
         this.diaryMemo = diaryMemo;
         this.diaryUpdatedAt = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);

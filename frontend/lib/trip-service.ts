@@ -585,4 +585,51 @@ export const tripService = {
     const response = await apiClient.patch<TripResponse>(`/api/trips/${tripId}/diary`, payload)
     return response.data
   },
+
+  updateTrip: async (
+    tripId: number,
+    payload: {
+      title: string
+      destination: string
+      startDate: string
+      endDate: string
+    }
+  ): Promise<TripResponse> => {
+    const response = await apiClient.patch<TripResponse>(`/api/trips/${tripId}`, payload)
+    return response.data
+  },
+
+  regenerateInviteCode: async (tripId: number): Promise<TripResponse> => {
+    const response = await apiClient.post<TripResponse>(
+      `/api/trips/${tripId}/invite-code/regenerate`
+    )
+    return response.data
+  },
+
+  leaveTrip: async (
+    tripId: number
+  ): Promise<{ left: boolean; newOwnerNickname?: string | null }> => {
+    const response = await apiClient.post<{
+      left: boolean
+      newOwnerNickname?: string | null
+    }>(`/api/trips/${tripId}/leave`)
+    return response.data
+  },
+
+  removeMember: async (
+    tripId: number,
+    memberUserId: number
+  ): Promise<TripResponse> => {
+    const response = await apiClient.delete<TripResponse>(
+      `/api/trips/${tripId}/members/${memberUserId}`
+    )
+    return response.data
+  },
+
+  deleteTrip: async (tripId: number): Promise<{ deleted: boolean }> => {
+    const response = await apiClient.delete<{ deleted: boolean }>(
+      `/api/trips/${tripId}`
+    )
+    return response.data
+  },
 }
