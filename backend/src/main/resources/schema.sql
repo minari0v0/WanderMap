@@ -58,19 +58,6 @@ CREATE TABLE IF NOT EXISTS trip_members (
     UNIQUE (trip_id, user_id)
 );
 
--- 개인별 선호도
-CREATE TABLE IF NOT EXISTS preferences (
-    id                BIGSERIAL PRIMARY KEY,
-    trip_id           BIGINT REFERENCES trips(id) ON DELETE CASCADE,
-    user_id           BIGINT REFERENCES users(id) ON DELETE CASCADE,
-    food_categories   JSONB,
-    activity_types    JSONB,
-    excluded_keywords VARCHAR(200),
-    free_memo         TEXT,
-    submitted_at      TIMESTAMP DEFAULT NOW(),
-    UNIQUE (trip_id, user_id)
-);
-
 -- 계정 단위 여행 취향 프로필
 CREATE TABLE IF NOT EXISTS user_travel_preferences (
     id                BIGSERIAL PRIMARY KEY,
