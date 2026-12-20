@@ -123,6 +123,12 @@ public class TripExpense {
         this.itineraryPlace = itineraryPlace;
     }
 
+    public void updateDayNumber(Integer dayNumber) {
+        if (dayNumber != null && dayNumber >= 1) {
+            this.dayNumber = dayNumber;
+        }
+    }
+
     public void updateParticipants(Collection<Long> userIds) {
         this.participantUserIds.clear();
         if (userIds != null) {

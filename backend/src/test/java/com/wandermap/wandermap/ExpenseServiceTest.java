@@ -218,4 +218,81 @@ class ExpenseServiceTest {
         assertThat(item.getPayerUserId()).isEqualTo(member.getId());
         assertThat(item.getParticipantUserIds()).containsExactly(member.getId());
     }
+
+    @Test
+    void payerMustBeCurrentTripMemberWithUniformErrorMessage() {
+        CreateExpenseRequest outsiderReq = new CreateExpenseRequest();
+        outsiderReq.setDayNumber(1);
+        outsiderReq.setTitle("비멤버 결제");
+        outsiderReq.setAmount(10000L);
+        outsiderReq.setPayerType("MEMBER");
+        outsiderReq.setPayerUserId(outsider.getId());
+
+        assertThatThrownBy(() -> expenseService.addExpense(tripA.getId(), outsiderReq, owner.getId()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("해당 여행의 멤버만 결제자로 지정할 수 있습니다.");
+
+        CreateExpenseRequest unknownReq = new CreateExpenseRequest();
+        unknownReq.setDayNumber(1);
+        unknownReq.setTitle("존재하지 않는 유저 결제");
+        unknownReq.setAmount(10000L);
+        unknownReq.setPayerType("MEMBER");
+        unknownReq.setPayerUserId(99999999L);
+
+        assertThatThrownBy(() -> expenseService.addExpense(tripA.getId(), unknownReq, owner.getId()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("해당 여행의 멤버만 결제자로 지정할 수 있습니다.");
+    }
+
+    @Test
+    void updatingAmountPreservesFormerMemberPayer() {
+        CreateExpenseRequest req = new CreateExpenseRequest();
+        req.setDayNumber(1);
+        req.setTitle("회식");
+        req.setAmount(30000L);
+        req.setPayerType("MEMBER");
+        req.setPayerUserId(member.getId());
+        TripExpenseSummaryResponse created = expenseService.addExpense(tripA.getId(), req, owner.getId());
+        Long expenseId = created.getDays().get(0).getItems().get(0).getId();
+
+        // 멤버가 방을 나간 뒤에도 결제자 필드 없이 금액만 수정하면 기존 결제자가 유지되어야 한다
+        tripMemberRepository.findByTripIdAndUserId(tripA.getId(), member.getId())
+                .ifPresent(tripMemberRepository::delete);
+        tripMemberRepository.flush();
+
+        UpdateExpenseRequest patch = new UpdateExpenseRequest();
+        patch.setAmount(35000L);
+        TripExpenseSummaryResponse updated = expenseService.updateExpense(tripA.getId(), expenseId, patch, owner.getId());
+
+        TripExpenseSummaryResponse.ExpenseItem item = updated.getDays().get(0).getItems().get(0);
+        assertThat(item.getAmount()).isEqualTo(35000L);
+        assertThat(item.getPayerType()).isEqualTo("MEMBER");
+        assertThat(item.getPayerUserId()).isEqualTo(member.getId());
+        assertThat(item.getPayerLabel()).isEqualTo("서연");
+    }
+
+    @Test
+    void linkedPlaceOverridesExpenseDayNumber() {
+        AddPlaceRequest addDay3 = new AddPlaceRequest();
+        addDay3.setDayNumber(3);
+        addDay3.setName("우메다 스카이");
+        addDay3.setCategory("명소");
+        addDay3.setAddress("오사카");
+        addDay3.setUserId(owner.getId());
+        TripItineraryResponse itinerary = itineraryService.addPlace(tripA.getId(), addDay3);
+        Long day3PlaceId = itinerary.getDays().get(2).getPlaces().get(0).getId();
+
+        CreateExpenseRequest req = new CreateExpenseRequest();
+        req.setDayNumber(1); // 요청은 Day 1이지만 Day 3 장소를 연결
+        req.setItineraryPlaceId(day3PlaceId);
+        req.setAmount(18000L);
+        req.setPayerType("MEMBER");
+        req.setPayerUserId(owner.getId());
+
+        TripExpenseSummaryResponse res = expenseService.addExpense(tripA.getId(), req, owner.getId());
+        assertThat(res.getDays().get(0).getItems()).isEmpty();
+        assertThat(res.getDays().get(2).getDayNumber()).isEqualTo(3);
+        assertThat(res.getDays().get(2).getItems()).hasSize(1);
+        assertThat(res.getDays().get(2).getItems().get(0).getDayNumber()).isEqualTo(3);
+    }
 }

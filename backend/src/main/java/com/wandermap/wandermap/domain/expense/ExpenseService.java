@@ -71,14 +71,17 @@ public class ExpenseService {
             linkedPlace = requireTripPlace(tripId, req.getItineraryPlaceId());
         }
 
+        Integer resolvedDayNumber = (linkedPlace != null && linkedPlace.getDay() != null)
+                ? linkedPlace.getDay().getDayNumber()
+                : req.getDayNumber();
         String resolvedTitle = resolveExpenseTitle(linkedPlace, req.getTitle());
         String currency = normalizeCurrency(req.getCurrency());
-        PayerInfo payer = resolvePayer(req.getPayerType(), req.getPayerUserId(), req.getPayerName());
+        PayerInfo payer = resolvePayer(trip, req.getPayerType(), req.getPayerUserId(), req.getPayerName());
         Set<Long> participants = resolveParticipants(trip, req.getParticipantUserIds(), true);
 
         TripExpense expense = TripExpense.builder()
                 .trip(trip)
-                .dayNumber(req.getDayNumber())
+                .dayNumber(resolvedDayNumber)
                 .itineraryPlace(linkedPlace)
                 .title(resolvedTitle)
                 .amount(req.getAmount())
@@ -118,6 +121,9 @@ public class ExpenseService {
         } else if (req.getItineraryPlaceId() != null) {
             ItineraryPlace linkedPlace = requireTripPlace(tripId, req.getItineraryPlaceId());
             expense.updateItineraryPlace(linkedPlace);
+            if (linkedPlace.getDay() != null) {
+                expense.updateDayNumber(linkedPlace.getDay().getDayNumber());
+            }
         }
 
         if (req.getTitle() != null) {
@@ -144,7 +150,7 @@ public class ExpenseService {
 
         if (req.getPayerType() != null || req.getPayerUserId() != null || req.getPayerName() != null) {
             String nextType = req.getPayerType() != null ? req.getPayerType() : expense.getPayerType();
-            PayerInfo payer = resolvePayer(nextType, req.getPayerUserId(), req.getPayerName());
+            PayerInfo payer = resolvePayer(trip, nextType, req.getPayerUserId(), req.getPayerName());
             expense.updatePayer(payer.payerType, payer.payerUser, payer.payerName);
         }
 
@@ -228,15 +234,18 @@ public class ExpenseService {
         return resolved;
     }
 
-    private PayerInfo resolvePayer(String rawPayerType, Long payerUserId, String rawPayerName) {
+    private PayerInfo resolvePayer(Trip trip, String rawPayerType, Long payerUserId, String rawPayerName) {
         String payerType = normalizePayerType(rawPayerType);
         User payerUser = null;
         String payerName = null;
 
         if (PAYER_MEMBER.equals(payerType)) {
             if (payerUserId != null) {
+                if (!tripMemberRepository.existsByTripIdAndUserId(trip.getId(), payerUserId)) {
+                    throw new IllegalArgumentException("해당 여행의 멤버만 결제자로 지정할 수 있습니다.");
+                }
                 payerUser = userRepository.findById(payerUserId)
-                        .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 결제자입니다. ID: " + payerUserId));
+                        .orElseThrow(() -> new IllegalArgumentException("해당 여행의 멤버만 결제자로 지정할 수 있습니다."));
                 payerName = truncate(payerUser.getNickname(), 60);
             } else if (rawPayerName != null && !rawPayerName.isBlank()) {
                 payerName = truncate(rawPayerName.trim(), 60);
