@@ -1,20 +1,27 @@
 "use client"
 
 import React, { useEffect, useId, useMemo, useRef, useState } from "react"
-import { Check, Code2, Copy, Eye, Trash2 } from "lucide-react"
+import { Check, ChevronDown, Copy, Eye, Search, Trash2 } from "lucide-react"
+import { showToast } from "@/components/ui/system-alert"
 
-export const SUPPORTED_CODE_LANGUAGES = [
-  { id: "plain", label: "Plain" },
-  { id: "bash", label: "Bash" },
-  { id: "python", label: "Python" },
-  { id: "javascript", label: "JavaScript" },
-  { id: "typescript", label: "TypeScript" },
-  { id: "java", label: "Java" },
-  { id: "sql", label: "SQL" },
-  { id: "json", label: "JSON" },
-  { id: "html", label: "HTML" },
-  { id: "css", label: "CSS" },
-  { id: "mermaid", label: "Mermaid" },
+export interface CodeLanguageOption {
+  id: string
+  label: string
+  aliases: readonly string[]
+}
+
+export const SUPPORTED_CODE_LANGUAGES: readonly CodeLanguageOption[] = [
+  { id: "plain", label: "Plain", aliases: ["text", "txt", "plaintext"] },
+  { id: "bash", label: "Bash", aliases: ["sh", "shell", "zsh"] },
+  { id: "python", label: "Python", aliases: ["py"] },
+  { id: "javascript", label: "JavaScript", aliases: ["js"] },
+  { id: "typescript", label: "TypeScript", aliases: ["ts"] },
+  { id: "java", label: "Java", aliases: [] },
+  { id: "sql", label: "SQL", aliases: ["postgres", "mysql"] },
+  { id: "json", label: "JSON", aliases: [] },
+  { id: "html", label: "HTML", aliases: ["xml"] },
+  { id: "css", label: "CSS", aliases: [] },
+  { id: "mermaid", label: "Mermaid", aliases: ["mmd", "diagram"] },
 ] as const
 
 export function normalizeCodeLanguage(raw?: string): string {
@@ -27,6 +34,11 @@ export function normalizeCodeLanguage(raw?: string): string {
   if (lower === "xml") return "html"
   const matched = SUPPORTED_CODE_LANGUAGES.find((l) => l.id === lower)
   return matched ? matched.id : lower
+}
+
+function getLanguageLabel(langId: string): string {
+  const found = SUPPORTED_CODE_LANGUAGES.find((l) => l.id === langId)
+  return found ? found.label : langId
 }
 
 const KEYWORD_SETS: Record<string, Set<string>> = {
@@ -103,13 +115,13 @@ function renderHighlightedCode(code: string, language: string): React.ReactNode 
         tok.startsWith("`")
       ) {
         tokens.push(
-          <span key={k++} className="text-[#1F7A68]">
+          <span key={k++} className="text-[#B45309]">
             {tok}
           </span>
         )
       } else if (/^\d/.test(tok)) {
         tokens.push(
-          <span key={k++} className="text-[#B45309]">
+          <span key={k++} className="text-[#0F766E]">
             {tok}
           </span>
         )
@@ -118,7 +130,7 @@ function renderHighlightedCode(code: string, language: string): React.ReactNode 
         (keywords.has(tok) || (lang === "sql" && keywords.has(tok.toUpperCase())))
       ) {
         tokens.push(
-          <span key={k++} className="font-bold text-[#2563EB]">
+          <span key={k++} className="font-bold text-[#148466]">
             {tok}
           </span>
         )
@@ -150,6 +162,8 @@ export interface CodeFenceBlockProps {
   onChangeLanguage: (nextLang: string) => void
   onRevertToParagraph: () => void
   onExitDown: () => void
+  onMoveUp?: () => void
+  onMoveDown?: () => void
   onDelete: () => void
   textareaRef?: (el: HTMLTextAreaElement | null) => void
 }
@@ -162,6 +176,8 @@ export function CodeFenceBlock({
   onChangeLanguage,
   onRevertToParagraph,
   onExitDown,
+  onMoveUp,
+  onMoveDown,
   onDelete,
   textareaRef,
 }: CodeFenceBlockProps) {
@@ -176,8 +192,57 @@ export function CodeFenceBlock({
   const [mermaidError, setMermaidError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
 
+  // 언어 선택 커스텀 팝오버 상태
+  const [isLangMenuOpen, setIsLangMenuOpen] = useState(false)
+  const [langQuery, setLangQuery] = useState("")
+  const [activeLangIdx, setActiveLangIdx] = useState(0)
+
   const localRef = useRef<HTMLTextAreaElement | null>(null)
+  const langPopoverRef = useRef<HTMLDivElement | null>(null)
+  const langSearchInputRef = useRef<HTMLInputElement | null>(null)
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const reactId = useId().replace(/[^a-zA-Z0-9_-]/g, "")
+
+  const filteredLanguages = useMemo(() => {
+    const q = langQuery.trim().toLowerCase()
+    if (!q) return SUPPORTED_CODE_LANGUAGES
+    return SUPPORTED_CODE_LANGUAGES.filter(
+      (lang) =>
+        lang.id.toLowerCase().includes(q) ||
+        lang.label.toLowerCase().includes(q) ||
+        lang.aliases.some((alias) => alias.toLowerCase().includes(q))
+    )
+  }, [langQuery])
+
+  useEffect(() => {
+    setActiveLangIdx(0)
+  }, [langQuery])
+
+  useEffect(() => {
+    if (!isLangMenuOpen) return
+    requestAnimationFrame(() => {
+      langSearchInputRef.current?.focus()
+    })
+
+    function handleOutsideMouseDown(e: MouseEvent) {
+      if (
+        langPopoverRef.current &&
+        !langPopoverRef.current.contains(e.target as Node)
+      ) {
+        setIsLangMenuOpen(false)
+      }
+    }
+    document.addEventListener("mousedown", handleOutsideMouseDown)
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideMouseDown)
+    }
+  }, [isLangMenuOpen])
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+    }
+  }, [])
 
   useEffect(() => {
     const el = localRef.current
@@ -235,23 +300,111 @@ export function CodeFenceBlock({
     [code, normalizedLang]
   )
 
-  function handleCopy() {
-    navigator.clipboard?.writeText(code).catch(() => {})
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
+  function focusCodeEditor() {
+    if (readOnly) return
+    setIsFocused(true)
+    requestAnimationFrame(() => {
+      localRef.current?.focus()
+    })
+  }
+
+  function handleSelectLanguage(nextLang: string) {
+    onChangeLanguage(nextLang)
+    setIsLangMenuOpen(false)
+    setLangQuery("")
+    if (nextLang === "mermaid" && code.trim()) {
+      setMermaidMode("diagram")
+    } else {
+      if (mermaidMode === "diagram" && nextLang !== "mermaid") {
+        setMermaidMode("code")
+      }
+      focusCodeEditor()
+    }
+  }
+
+  function handleLangSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "ArrowDown") {
+      e.preventDefault()
+      setActiveLangIdx((prev) =>
+        filteredLanguages.length > 0 ? (prev + 1) % filteredLanguages.length : 0
+      )
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault()
+      setActiveLangIdx((prev) =>
+        filteredLanguages.length > 0
+          ? (prev - 1 + filteredLanguages.length) % filteredLanguages.length
+          : 0
+      )
+    } else if (e.key === "Enter") {
+      e.preventDefault()
+      const picked = filteredLanguages[activeLangIdx]
+      if (picked) {
+        handleSelectLanguage(picked.id)
+      }
+    } else if (e.key === "Escape") {
+      e.preventDefault()
+      setIsLangMenuOpen(false)
+      setLangQuery("")
+      focusCodeEditor()
+    }
+  }
+
+  async function handleCopy() {
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("Clipboard API unavailable")
+      }
+      await navigator.clipboard.writeText(code)
+      setCopied(true)
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+      copyTimerRef.current = setTimeout(() => setCopied(false), 1500)
+    } catch {
+      showToast("복사하지 못했어요", "error")
+    }
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     const el = e.currentTarget
-    // 노션처럼 빈 코드 블록 맨 앞에서 Backspace 시 여는/닫는 백틱 함께 제거 후 일반 문단 복귀
+
+    if (e.key === "Escape") {
+      e.preventDefault()
+      el.blur()
+      setIsFocused(false)
+      return
+    }
+
+    // 맨 앞 Backspace: 빈 블록이면 원문(``` / ```lang)으로 복원, 내용 있으면 병합 방지
     if (
       e.key === "Backspace" &&
-      code.length === 0 &&
       el.selectionStart === 0 &&
       el.selectionEnd === 0
     ) {
       e.preventDefault()
-      onRevertToParagraph()
+      if (code.length === 0) {
+        onRevertToParagraph()
+      }
+      return
+    }
+
+    // 첫 줄 맨 앞에서 ↑ → 이전 블록
+    if (
+      e.key === "ArrowUp" &&
+      el.selectionStart === 0 &&
+      el.selectionEnd === 0
+    ) {
+      e.preventDefault()
+      onMoveUp?.()
+      return
+    }
+
+    // 마지막 줄 끝에서 ↓ → 다음 블록
+    if (
+      e.key === "ArrowDown" &&
+      el.selectionStart === code.length &&
+      el.selectionEnd === code.length
+    ) {
+      e.preventDefault()
+      onMoveDown?.()
       return
     }
 
@@ -275,105 +428,186 @@ export function CodeFenceBlock({
     }
   }
 
+  const controlsForceVisible = isLangMenuOpen || copied
+
   return (
-    <div className="group my-3 overflow-hidden rounded-2xl border border-[#DCE6E3] bg-[#F7FAF9]">
-      {/* 상단 언어 선택 & 컨트롤 바 */}
-      <div className="flex items-center justify-between gap-2 border-b border-[#E3ECEA] bg-[#EEF5F3] px-3.5 py-1.5">
-        <div className="flex items-center gap-2">
-          <Code2 className="size-3.5 text-[#3B8E83]" />
-          <select
-            value={normalizedLang}
-            disabled={readOnly}
-            onChange={(e) => {
-              const nextLang = e.target.value
-              onChangeLanguage(nextLang)
-              if (nextLang === "mermaid" && code.trim()) {
-                setMermaidMode("diagram")
-              }
-            }}
-            aria-label="코드 언어 선택"
-            className="rounded-lg bg-transparent px-1 py-0.5 text-xs font-bold text-[#1D4B45] outline-none hover:bg-white/60 cursor-pointer"
-          >
-            {SUPPORTED_CODE_LANGUAGES.map((lang) => (
-              <option key={lang.id} value={lang.id}>
-                {lang.label}
-              </option>
-            ))}
-          </select>
-
-          {isMermaid && (
-            <div className="inline-flex rounded-lg bg-white/75 p-0.5 text-[11px] font-bold">
-              <button
-                type="button"
-                onClick={() => setMermaidMode("code")}
-                className={`rounded-md px-2 py-0.5 transition cursor-pointer ${
-                  mermaidMode === "code"
-                    ? "bg-[#3B8E83] text-white"
-                    : "text-[#556B67] hover:text-[#1D4B45]"
-                }`}
-              >
-                코드
-              </button>
-              <button
-                type="button"
-                onClick={() => setMermaidMode("diagram")}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 transition cursor-pointer ${
-                  mermaidMode === "diagram"
-                    ? "bg-[#3B8E83] text-white"
-                    : "text-[#556B67] hover:text-[#1D4B45]"
-                }`}
-              >
-                <Eye className="size-3" />
-                <span>다이어그램</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-[#556B67] hover:bg-white/70 hover:text-[#1D4B45] transition cursor-pointer"
-          >
-            {copied ? (
-              <>
-                <Check className="size-3 text-[#1A9E7A]" />
-                <span>복사됨</span>
-              </>
-            ) : (
-              <>
-                <Copy className="size-3" />
-                <span>복사</span>
-              </>
-            )}
-          </button>
-          {!readOnly && (
+    <div
+      className={`group relative my-3 rounded-2xl border bg-[#F7FAF9] transition-colors ${
+        isFocused || isLangMenuOpen
+          ? "border-[#1A9E7A]"
+          : "border-[#E3ECEA]"
+      }`}
+    >
+      {/* 노션 방식 우측 상단 플로팅 컨트롤 묶음 */}
+      <div
+        className={`absolute top-2 right-2 z-20 flex items-center gap-1 rounded-xl bg-[#F7FAF9]/90 px-1.5 py-1 backdrop-blur-sm transition-opacity duration-150 ${
+          controlsForceVisible
+            ? "opacity-100 pointer-events-auto"
+            : readOnly
+              ? "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto [@media(hover:none)]:opacity-100 [@media(hover:none)]:pointer-events-auto"
+              : "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto"
+        }`}
+      >
+        {/* 1) Mermaid 전용 코드 | 다이어그램 전환 */}
+        {isMermaid && !readOnly && (
+          <div className="inline-flex rounded-full border border-[#DCE6E3] bg-white p-0.5 text-[11px] font-bold">
             <button
               type="button"
-              onClick={onDelete}
-              title="코드 블록 삭제"
-              className="rounded-lg p-1 text-[#8C9896] opacity-0 group-hover:opacity-100 hover:bg-rose-50 hover:text-rose-500 transition cursor-pointer"
-              aria-label="코드 블록 삭제"
+              onClick={() => {
+                setMermaidMode("code")
+                focusCodeEditor()
+              }}
+              className={`rounded-full px-2 py-0.5 transition cursor-pointer ${
+                mermaidMode === "code"
+                  ? "bg-[#1A9E7A] text-white"
+                  : "text-[#556B67] hover:text-[#1D4B45]"
+              }`}
             >
-              <Trash2 className="size-3.5" />
+              코드
             </button>
+            <button
+              type="button"
+              onClick={() => setMermaidMode("diagram")}
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 transition cursor-pointer ${
+                mermaidMode === "diagram"
+                  ? "bg-[#1A9E7A] text-white"
+                  : "text-[#556B67] hover:text-[#1D4B45]"
+              }`}
+            >
+              <Eye className="size-3" />
+              <span>다이어그램</span>
+            </button>
+          </div>
+        )}
+
+        {/* 2) 언어 칩 (지도 비활성 핀 톤: 흰 바탕 + 에메랄드 테두리/글자) */}
+        {readOnly ? (
+          <span className="inline-flex items-center rounded-full border border-[#1A9E7A]/60 bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#148466] [@media(hover:none)]:hidden">
+            {getLanguageLabel(normalizedLang)}
+          </span>
+        ) : (
+          <div ref={langPopoverRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setLangQuery("")
+                setIsLangMenuOpen((prev) => !prev)
+              }}
+              aria-haspopup="listbox"
+              aria-expanded={isLangMenuOpen}
+              aria-label="코드 언어 선택"
+              className="inline-flex items-center gap-1 rounded-full border border-[#1A9E7A]/70 bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#148466] hover:bg-[#EDFAF4] transition cursor-pointer"
+            >
+              <span>{getLanguageLabel(normalizedLang)}</span>
+              <ChevronDown className="size-3" />
+            </button>
+
+            {isLangMenuOpen && (
+              <div
+                role="listbox"
+                aria-label="언어 목록"
+                className="absolute right-0 top-full mt-1.5 z-30 w-48 rounded-xl border border-[#DCE6E3] bg-white p-1.5 shadow-lg"
+              >
+                <div className="relative mb-1">
+                  <Search className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-[#9AA6A4]" />
+                  <input
+                    ref={langSearchInputRef}
+                    type="text"
+                    value={langQuery}
+                    onChange={(e) => setLangQuery(e.target.value)}
+                    onKeyDown={handleLangSearchKeyDown}
+                    placeholder="언어 검색..."
+                    aria-label="언어 검색"
+                    className="w-full rounded-lg border border-[#E3ECEA] bg-[#F7FAF9] py-1 pl-7 pr-2 text-xs text-[#18181B] placeholder:text-[#9AA6A4] outline-none focus:border-[#1A9E7A] focus:bg-white"
+                  />
+                </div>
+
+                <div className="max-h-48 overflow-y-auto space-y-0.5">
+                  {filteredLanguages.length === 0 ? (
+                    <p className="px-2 py-2 text-center text-[11px] text-[#8C9896]">
+                      일치하는 언어가 없어요
+                    </p>
+                  ) : (
+                    filteredLanguages.map((lang, i) => {
+                      const isSelected = lang.id === normalizedLang
+                      const isActive = i === activeLangIdx
+                      return (
+                        <button
+                          key={lang.id}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          onMouseEnter={() => setActiveLangIdx(i)}
+                          onClick={() => handleSelectLanguage(lang.id)}
+                          className={`flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-xs transition cursor-pointer ${
+                            isActive
+                              ? "bg-[#EDFAF4] text-[#148466] font-bold"
+                              : "text-[#27272A] hover:bg-[#F7FAF9]"
+                          }`}
+                        >
+                          <span>{lang.label}</span>
+                          {isSelected && (
+                            <Check className="size-3.5 text-[#1A9E7A]" />
+                          )}
+                        </button>
+                      )
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 3) 복사 버튼 */}
+        <button
+          type="button"
+          onClick={handleCopy}
+          aria-label="코드 복사"
+          title="코드 복사"
+          className={`inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-[11px] font-bold text-[#556B67] hover:bg-white hover:text-[#1D4B45] transition cursor-pointer ${
+            readOnly && !copied ? "[@media(hover:none)]:opacity-60" : ""
+          }`}
+        >
+          {copied ? (
+            <>
+              <Check className="size-3.5 text-[#1A9E7A]" />
+              <span className="text-[#148466]">복사됨</span>
+            </>
+          ) : (
+            <Copy className="size-3.5" />
           )}
-        </div>
+        </button>
+
+        {/* 4) 삭제 버튼 (오클릭 방지 간격 + 호버 시에만 로즈 강조) */}
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={onDelete}
+            title="코드 블록 삭제"
+            aria-label="코드 블록 삭제"
+            className="ml-1.5 rounded-lg p-1 text-[#8C9896] hover:bg-rose-50 hover:text-rose-500 transition cursor-pointer"
+          >
+            <Trash2 className="size-3.5" />
+          </button>
+        )}
       </div>
 
       {/* 본문: Mermaid 다이어그램 또는 코드 에디터/하이라이트 */}
       {isMermaid && mermaidMode === "diagram" ? (
         <div
           onDoubleClick={() => !readOnly && setMermaidMode("code")}
-          className="min-h-[120px] bg-white p-5 flex items-center justify-center overflow-x-auto"
+          className="min-h-[120px] rounded-2xl bg-white p-5 flex items-center justify-center overflow-x-auto"
         >
           {mermaidError ? (
             <div className="text-center space-y-2">
               <p className="text-xs font-bold text-amber-700">{mermaidError}</p>
               <button
                 type="button"
-                onClick={() => setMermaidMode("code")}
+                onClick={() => {
+                  setMermaidMode("code")
+                  focusCodeEditor()
+                }}
                 className="rounded-lg bg-[#EBF5F3] px-3 py-1 text-xs font-bold text-[#1D4B45] hover:bg-[#DCECE9] cursor-pointer"
               >
                 코드 수정하기
@@ -394,17 +628,9 @@ export function CodeFenceBlock({
         <div
           role="textbox"
           tabIndex={readOnly ? -1 : 0}
-          onClick={() => {
-            if (readOnly) return
-            setIsFocused(true)
-            requestAnimationFrame(() => localRef.current?.focus())
-          }}
-          onFocus={() => {
-            if (readOnly) return
-            setIsFocused(true)
-            requestAnimationFrame(() => localRef.current?.focus())
-          }}
-          className="min-h-[76px] px-4 py-3.5 font-mono text-[13px] leading-6 text-[#18181B] overflow-x-auto whitespace-pre cursor-text"
+          onClick={focusCodeEditor}
+          onFocus={focusCodeEditor}
+          className="min-h-[76px] rounded-2xl px-4 py-3.5 font-mono text-[13px] leading-6 text-[#18181B] overflow-x-auto whitespace-pre cursor-text"
         >
           {highlighted}
         </div>
@@ -424,7 +650,7 @@ export function CodeFenceBlock({
           placeholder={
             isMermaid ? "flowchart LR\n  A[출발] --> B[도착]" : ""
           }
-          className="min-h-[76px] w-full resize-none overflow-hidden bg-transparent px-4 py-3.5 font-mono text-[13px] leading-6 text-[#18181B] placeholder:text-[#9AA6A4] outline-none"
+          className="block min-h-[76px] w-full resize-none overflow-hidden rounded-2xl bg-transparent px-4 py-3.5 font-mono text-[13px] leading-6 text-[#18181B] placeholder:text-[#9AA6A4] outline-none"
         />
       )}
     </div>

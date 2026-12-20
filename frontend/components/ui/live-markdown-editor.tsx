@@ -1574,13 +1574,20 @@ export function LiveMarkdownEditor({
                   commitBlocks(updated)
                 }}
                 onRevertToParagraph={() => {
+                  const lang = normalizeCodeLanguage(block.codeLanguage)
+                  const restored = lang !== "plain" ? `\`\`\`${lang}` : "```"
                   const updated = blocks.map((b, i) =>
                     i === idx
-                      ? { id: b.id, type: "paragraph" as const, text: "" }
+                      ? { id: b.id, type: "paragraph" as const, text: restored }
                       : b
                   )
-                  commitBlocks(updated, { focusId: block.id, cursorPos: 0 })
+                  commitBlocks(updated, {
+                    focusId: block.id,
+                    cursorPos: restored.length,
+                  })
                 }}
+                onMoveUp={() => focusNeighbor(idx, -1)}
+                onMoveDown={() => focusNeighbor(idx, 1)}
                 onExitDown={() => {
                   const nextPara: LiveLineBlock = {
                     id: makeBlockId(),
