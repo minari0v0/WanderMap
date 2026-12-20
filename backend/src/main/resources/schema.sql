@@ -148,7 +148,6 @@ CREATE TABLE IF NOT EXISTS expense_participants (
 CREATE INDEX IF NOT EXISTS idx_users_email                    ON users(email);
 CREATE INDEX IF NOT EXISTS idx_social_user_id                 ON user_social_accounts(user_id);
 CREATE INDEX IF NOT EXISTS idx_trip_members_trip_id           ON trip_members(trip_id);
-CREATE INDEX IF NOT EXISTS idx_preferences_trip_id            ON preferences(trip_id);
 CREATE INDEX IF NOT EXISTS idx_itinerary_days_trip_id         ON itinerary_days(trip_id);
 CREATE INDEX IF NOT EXISTS idx_itinerary_places_day_id        ON itinerary_places(day_id);
 CREATE INDEX IF NOT EXISTS idx_place_votes_itinerary_place_id ON place_votes(itinerary_place_id);

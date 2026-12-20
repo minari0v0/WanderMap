@@ -79,7 +79,7 @@ jobs:
           retention-days: 7
 
   schema:
-    name: Schema (schema.sql ↔ 엔티티 일치)
+    name: Schema (Flyway 마이그레이션 ↔ 엔티티 일치)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -99,12 +99,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: 빈 PostgreSQL에 schema.sql 적용
-        run: >-
-          psql "postgresql://postgres:postgres@localhost:5432/wandermap"
-          -v ON_ERROR_STOP=1 -q
-          -f backend/src/main/resources/schema.sql
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -112,9 +106,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # 운영과 같은 ddl-auto=validate 로 스프링 컨텍스트를 띄운다.
-      # schema.sql 에 엔티티의 테이블·컬럼이 빠져 있으면 여기서 실패한다.
-      - name: 엔티티 검증 (ddl-auto=validate)
+      # 빈 PostgreSQL에 Flyway(V1~최신)를 자동 적용한 뒤, 운영과 같은 ddl-auto=validate로 검증한다.
+      # 엔티티를 바꾸고 마이그레이션 SQL을 빠뜨리면 여기서 실패한다.
+      - name: Flyway 적용 + 엔티티 검증 (ddl-auto=validate)
         working-directory: backend
         env:
           SCHEMA_CHECK_DB_URL: jdbc:postgresql://localhost:5432/wandermap
