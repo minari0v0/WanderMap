@@ -1,7 +1,7 @@
 # WanderMap 향후 구현 로드맵 (미구현 항목 · 우선순위순)
 
-> **최근 수정일**: 2026-12-20  
-> **기준**: 완료된 기능(인증/OAuth, 일정·장소·투표 DB 직접 저장, 초대 링크 게스트 뷰, 계정 단위 여행 취향·여권 미니 프로필, 지출 장소 연결·정산, 기록 탭 여행 전체 마크다운 다이어리·자동 저장·충돌 감지, GitHub Actions CI/CD 워크플로, 여행 관리 `⋯` 메뉴·일차 간 장소 이동·여행 완료 전환)은 제외하고 **앞으로 구현할 항목만 우선순위대로** 정리한다.
+> **최근 수정일**: 2026-12-21  
+> **기준**: 완료된 기능(인증/OAuth, 일정·장소·투표 DB 직접 저장, 초대 링크 게스트 뷰, 계정 단위 여행 취향·여권 미니 프로필, 지출 장소 연결·정산, 기록 탭 여행 전체 마크다운 다이어리·자동 저장·충돌 감지, GitHub Actions CI/CD 워크플로, Flyway DB 마이그레이션, 실시간 변경 번호 반영, 기록 폰트 3종, 모바일 바텀 시트·직선거리 뱃지, 여행 관리 `⋯` 메뉴·일차 간 장소 이동·여행 완료 전환)은 제외하고 **앞으로 구현할 항목만 우선순위대로** 정리한다.
 
 ---
 
@@ -18,35 +18,26 @@
 | 순위 | 과제 | 핵심 목표 |
 | :---: | --- | --- |
 | **P1** | **Render · Vercel 최초 배포 연결** | 가입·환경변수·GitHub Secrets 등록 후 `Deploy` 버튼 첫 운영 배포 확인 |
-| **P2** | **Flyway DB 마이그레이션 도입** | `ddl-auto: validate` 환경에서 수동 SQL 누락 방지 및 시드 자동화 |
-| **P3** | **세계 여행지 기준 데이터 (`countries` · `destinations`)** | 나라/도시 검색 여행 생성, 초기 지도 이동, Google Places `locationBias` |
-| **P4** | **위시리스트 & 마이페이지 내 발자취 지도** | 가고 싶은 곳 저장 → 여행 생성 시 불러오기, 다녀온 나라·도시 도장 지도 |
-| **P5** | **기록 탭 확장 & 여행 커뮤니티 (장기)** | 리캡 카드, 사진 동선, 베스트 투표, 취향 궁합, API 미사용 미니 일정 커뮤니티 |
+| **P2** | **세계 여행지 기준 데이터 (`countries` · `destinations`)** | 나라/도시 검색 여행 생성, 초기 지도 이동, Google Places `locationBias` |
+| **P3** | **위시리스트 & 마이페이지 내 발자취 지도** | 가고 싶은 곳 저장 → 여행 생성 시 불러오기, 다녀온 나라·도시 도장 지도 |
+| **P4** | **기록 탭 확장 & 여행 커뮤니티 (장기)** | 리캡 카드, 사진 동선, 베스트 투표, 취향 궁합, API 미사용 미니 일정 커뮤니티 |
 
 ```mermaid
 flowchart LR
-    P1["P1. Render·Vercel 첫 배포"] --> P2["P2. Flyway 도입"]
-    P2 --> P3["P3. 세계 여행지 기준 DB"]
-    P3 --> P4["P4. 위시리스트 & 발자취 지도"]
-    P4 --> P5["P5. 리캡 카드 & 여행 커뮤니티"]
+    P1["P1. Render·Vercel 첫 배포"] --> P2["P2. 세계 여행지 기준 DB"]
+    P2 --> P3["P3. 위시리스트 & 발자취 지도"]
+    P3 --> P4["P4. 리캡 카드 & 여행 커뮤니티"]
 ```
 
 ---
 
 ## P1. Render · Vercel 최초 배포 연결
-- GitHub Actions 자동 CI(`ci.yml`: FE·BE·Schema)와 수동 배포 워크플로(`deploy.yml`), `backend/Dockerfile`, `/api/health`, `frontend/vercel.json` 구축 완료.
-- 남은 작업: [deployment_and_cicd_guide.md](/docs/deployment_and_cicd_guide.md) 3장 순서대로 Render·Vercel 계정 가입, 서비스 생성, GitHub Secrets 5개 + Variable 1개 등록 후 `Deploy` 첫 실행 확인.
+- GitHub Actions 자동 CI(`ci.yml`: FE·BE·Schema)와 수동 배포 워크플로(`deploy.yml`), `backend/Dockerfile`, `/api/health`, `frontend/vercel.json`, Flyway 마이그레이션 구축 완료.
+- 남은 작업: [deployment_and_cicd_guide.md](/docs/deployment_and_cicd_guide.md) 4장 순서대로 Render·Vercel 계정 가입, 서비스 생성, GitHub Secrets 5개 + Variable 1개 등록 후 `Deploy` 첫 실행 확인.
 
 ---
 
-## P2. Flyway DB 마이그레이션 도입
-- 현재 운영 프로파일이 `ddl-auto: validate`이므로 테이블·시드 데이터 추가 시 수동 SQL 누락 위험을 원천 차단한다.
-- 기존 Neon DB 무중단 호환을 위해 `baseline-on-migrate: true` 적용.
-- `V1__init.sql`(현재 `schema.sql` 스냅샷), `V2__destinations.sql`(여행지 테이블), `V3__seed_destinations.sql`(기준 데이터) 순으로 버전 관리해 배포 시 자동 적용.
-
----
-
-## P3. 세계 여행지 기준 데이터 (`countries` · `destinations` · `trip_destinations`)
+## P2. 세계 여행지 기준 데이터 (`countries` · `destinations` · `trip_destinations`)
 - **구조**: 나라(상위) — 여행지/도시(하위), 한 여행에 여러 여행지 연결 가능(`trip_destinations` N:M). 기존 `trips.destination` 문자열은 화면 표시 및 목록 외 직접 입력 폴백용으로 유지.
 - **데이터 소스**: 국가는 ISO 2자리 코드 + `Intl.DisplayNames('ko', { type: 'region' })`, 도시는 GeoNames 기반 한국인 주요 여행지 300~500곳 + 별칭(`aliases`: 한/영/원어/권역명) 시드 스크립트 생성 (GeoNames CC BY 출처 표기).
 
@@ -89,7 +80,7 @@ erDiagram
 
 ---
 
-## P4. 위시리스트 & 마이페이지 내 발자취 지도
+## P3. 위시리스트 & 마이페이지 내 발자취 지도
 - **가고 싶은 곳 저장 (위시리스트 — 신규 페이지)**:
   - 여행 전에도 본 장소를 `place_id` + 좌표 중심으로 저장(Google 약관 부담 최소화).
   - 저장 장소 좌표를 반경(예: 50km) 내 가장 가까운 `destination`에 자동 배정 → `"오사카에 저장한 장소 5곳"` 자동 묶음.
@@ -99,7 +90,7 @@ erDiagram
 
 ---
 
-## P5. 기록 탭 확장 & 여행 커뮤니티 (장기 과제)
+## P4. 기록 탭 확장 & 여행 커뮤니티 (장기 과제)
 - **기록 탭 확장**:
   - **여행 리캡 카드**: 이동 거리, 방문 장소 수, 별점 1위, 사진 수, 동행자 아바타를 한 장의 공유 이미지(`next/og`)로 생성(외부 공유 시 지출·메모 기본 제외).
   - **사진으로 보는 동선**: 기록 지도에서 번호 핀 대신 방문 사진 썸네일 핀 표시(`AdvancedMarker`).
