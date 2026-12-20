@@ -25,6 +25,10 @@ import { PlaceDiaryPanel } from "@/components/trip-detail/place-diary-panel"
 import { DayExpenseBar } from "@/components/trip-detail/day-expense-bar"
 import { TimePicker } from "@/components/ui/time-picker"
 import { showToast } from "@/components/ui/system-alert"
+import {
+  computeLegDistances,
+  computeTotalDistanceLabel,
+} from "@/lib/distance"
 
 export interface EnrichedPlace extends Place {
   numericId?: number
@@ -137,6 +141,8 @@ export function ItineraryTimeline({
   const showDetailSlide = Boolean(isDetailViewOpen && selectedPlace)
   const currentDayExpense =
     expenseSummary?.days?.find((d) => d.dayNumber === activeDay) || null
+  const legDistanceLabels = computeLegDistances(places)
+  const totalDistanceLabel = computeTotalDistanceLabel(places)
 
   function handleToggleEditMode() {
     setIsEditMode((prev) => {
@@ -225,13 +231,18 @@ export function ItineraryTimeline({
                 hideDayTabs ? "" : "mt-3 pt-2.5 border-t border-[#E2E2DA]/60"
               }`}
             >
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0 flex-wrap">
                 <span className="text-[15px] font-black text-[#18181B]">
                   {formattedDate || `${activeDay}일차`}
                 </span>
                 <span className="rounded-md bg-[#F4F4F0] px-2 py-0.5 text-[11px] font-bold text-[#71717A]">
                   {places.length}곳
                 </span>
+                {totalDistanceLabel && (
+                  <span className="text-[11px] font-bold text-[#5F5F66]">
+                    · 총 직선 {totalDistanceLabel}
+                  </span>
+                )}
               </div>
 
               {!readOnly && !isExpenseOpen && places.length > 0 && (
@@ -308,8 +319,24 @@ export function ItineraryTimeline({
                     Boolean(place.review?.trim()) ||
                     (place.photos && place.photos.length > 0)
 
+                  const distFromPrev = legDistanceLabels[idx]
+
                   return (
-                    <div key={place.id} className="relative flex items-stretch gap-3">
+                    <React.Fragment key={place.id}>
+                      {idx > 0 && distFromPrev && (
+                        <div className="flex items-center gap-3 h-7 -my-1.5">
+                          <div className="flex w-[52px] shrink-0 justify-center h-full">
+                            <span
+                              aria-hidden
+                              className="w-px h-full border-l-2 border-dashed border-[#CFE3DA]"
+                            />
+                          </div>
+                          <span className="rounded-lg bg-[#F4F3EE] px-2.5 py-0.5 text-[11px] font-bold text-[#4F4F56]">
+                            직선 {distFromPrev}
+                          </span>
+                        </div>
+                      )}
+                      <div className="relative flex items-stretch gap-3">
                       {/* 좌측 타임라인 레일: 시간 + 밀크 말차 순번 배지 + 세로 연결선 */}
                       <div className="flex w-[52px] shrink-0 flex-col items-center pt-3">
                         <span
@@ -433,6 +460,7 @@ export function ItineraryTimeline({
                         </div>
                       </div>
                     </div>
+                    </React.Fragment>
                   )
                 })}
               </div>

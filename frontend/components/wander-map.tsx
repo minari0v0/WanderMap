@@ -31,6 +31,10 @@ import {
   type PlaceSearchItem,
 } from "@/lib/trip-service"
 import { authService, type UserResponse } from "@/lib/auth-service"
+import {
+  computeLegDistances,
+  computeTotalDistanceLabel,
+} from "@/lib/distance"
 import { showConfirm, showToast } from "@/components/ui/system-alert"
 import { UserAvatar } from "@/components/ui/user-avatar"
 import { useRouter } from "next/navigation"
@@ -1465,6 +1469,8 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
               onSnapPointChange={setMobileSnapPoint}
               itineraryDays={itinerary?.days || []}
               onHighlightPlace={(id) => setActiveId(id)}
+              dayDistanceSummary={computeTotalDistanceLabel(places)}
+              placeDistanceLabels={computeLegDistances(places)}
               places={places}
               activeId={selectedPlace?.id || activeId}
               activeDay={activeDay}
