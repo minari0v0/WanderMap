@@ -261,12 +261,39 @@ export function useDiaryAutosave({
         ) {
           const serverMemo = axiosLike.response?.data?.diaryMemo ?? ""
           const serverUpdatedAt = axiosLike.response?.data?.diaryUpdatedAt ?? null
-          const nextConflict: DiaryConflictData = { serverMemo, serverUpdatedAt }
-          conflictRef.current = nextConflict
-          setConflictData(nextConflict)
-          setStatus("conflict")
-          queuedWhileInFlightRef.current = false
-          pendingForceRef.current = false
+
+          if (serverMemo === contentToSave) {
+            // 직전 언마운트 저장 등이 방금 반영된 자기 충돌은 성공으로 처리
+            lastSavedContentRef.current = contentToSave
+            setLastSavedContent(contentToSave)
+
+            const nextUpdatedAt = serverUpdatedAt ?? new Date().toISOString()
+            baseUpdatedAtRef.current = nextUpdatedAt
+            setLastSavedAt(nextUpdatedAt)
+            setNowMs(Date.now())
+
+            conflictRef.current = null
+            setConflictData(null)
+            setRecoverableDraft(null)
+            removeLocalDraft(tripId)
+
+            dirtySinceRef.current = null
+            autoRetryUsedRef.current = false
+            succeeded = true
+
+            if (draftRef.current === contentToSave) {
+              setStatus("saved")
+            } else {
+              setStatus("dirty")
+            }
+          } else {
+            const nextConflict: DiaryConflictData = { serverMemo, serverUpdatedAt }
+            conflictRef.current = nextConflict
+            setConflictData(nextConflict)
+            setStatus("conflict")
+            queuedWhileInFlightRef.current = false
+            pendingForceRef.current = false
+          }
         } else {
           setStatus("error")
           if (!autoRetryUsedRef.current) {
@@ -400,7 +427,24 @@ export function useDiaryAutosave({
           .then(() => {
             removeLocalDraft(tripId)
           })
-          .catch(() => {
+          .catch((err: unknown) => {
+            const axiosLike = err as {
+              response?: {
+                status?: number
+                data?: {
+                  code?: string
+                  diaryMemo?: string | null
+                }
+              }
+            }
+            if (
+              (axiosLike?.response?.status === 409 ||
+                axiosLike?.response?.data?.code === "DIARY_CONFLICT") &&
+              (axiosLike.response?.data?.diaryMemo ?? "") === unsaved
+            ) {
+              removeLocalDraft(tripId)
+              return
+            }
             // 실패 시 localStorage 초안으로 다음 진입 때 복구 가능
           })
       }
