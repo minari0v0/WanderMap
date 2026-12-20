@@ -1,16 +1,13 @@
 "use client"
 
-import React, { useState, useEffect, useRef } from "react"
+import React, { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import {
   MapPin,
   Calendar,
   ArrowRight,
   SlidersHorizontal,
-  ChevronDown,
-  CornerDownLeft,
   PenLine,
-  Compass,
 } from "lucide-react"
 import { tripService } from "@/lib/trip-service"
 import type { UserResponse } from "@/lib/auth-service"
@@ -29,13 +26,6 @@ const GUIDE_PHRASES = [
 
 const QUICK_DESTINATIONS = ["오사카", "제주도", "도쿄", "후쿠오카", "교토", "타이베이"]
 
-const PLAN_QUICK_TAGS = [
-  { label: "맛집 · 야경 코스", text: "현지인 맛집과 야경 명소 위주로 동선 계획" },
-  { label: "카페 · 여유로운 산책", text: "감성 카페와 여유로운 산책 코스 중심" },
-  { label: "핵심 랜드마크 탐방", text: "필수 명소와 근교 볼거리를 알차게 묶은 코스" },
-  { label: "대중교통 최적 동선", text: "이동 시간이 가장 짧은 대중교통 중심 동선" },
-]
-
 export function AiPromptHub({ currentUser, onOpenManualModal }: AiPromptHubProps) {
   const router = useRouter()
 
@@ -51,39 +41,14 @@ export function AiPromptHub({ currentUser, onOpenManualModal }: AiPromptHubProps
   const [endDate, setEndDate] = useState("")
   const [showDatePicker, setShowDatePicker] = useState(false)
 
-  // 하단 자유 일정 계획 작성 영역 상태
-  const [isPlanOpen, setIsPlanOpen] = useState(false)
-  const [planNote, setPlanNote] = useState("")
-  const planTextareaRef = useRef<HTMLTextAreaElement>(null)
-
   // 로딩 상태
   const [isSubmittingNormal, setIsSubmittingNormal] = useState(false)
-  const [isSubmittingPlan, setIsSubmittingPlan] = useState(false)
-  const [loadingStep, setLoadingStep] = useState(0)
-
-  function handleTogglePlan() {
-    const next = !isPlanOpen
-    setIsPlanOpen(next)
-    if (next) {
-      setTimeout(() => {
-        planTextareaRef.current?.focus()
-      }, 200)
-    }
-  }
-
-  // 텍스트영역 높이 자동 조절
-  function handlePlanNoteChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
-    setPlanNote(e.target.value)
-    const el = e.target
-    el.style.height = "auto"
-    el.style.height = `${Math.min(el.scrollHeight, 180)}px`
-  }
 
   // 1. 일반 일정 간편 생성 (상단 '시작하기' 버튼)
   async function handleNormalCreate(e: React.FormEvent) {
     e.preventDefault()
     const targetDest = destination.trim()
-    if (!targetDest || isSubmittingNormal || isSubmittingPlan) return
+    if (!targetDest || isSubmittingNormal) return
 
     setIsSubmittingNormal(true)
     try {
@@ -108,77 +73,6 @@ export function AiPromptHub({ currentUser, onOpenManualModal }: AiPromptHubProps
       console.error("일반 일정 생성 오류:", err)
       alert("여행 생성 중 오류가 발생했습니다. 다시 시도해 주세요.")
       setIsSubmittingNormal(false)
-    }
-  }
-
-  // 2. 자유 작성 기반 일정 계획 생성 (상단 목적지·날짜 폼 입력값 + 하단 작성 내용 병합)
-  async function handlePlanDraftCreate(e?: React.FormEvent) {
-    if (e) e.preventDefault()
-    const trimmedNote = planNote.trim()
-    const trimmedDest = destination.trim()
-
-    if ((!trimmedNote && !trimmedDest) || isSubmittingNormal || isSubmittingPlan) return
-
-    setIsSubmittingPlan(true)
-    setLoadingStep(1)
-
-    const stepTimer = setTimeout(() => {
-      setLoadingStep(2)
-    }, 800)
-
-    try {
-      let targetDest = trimmedDest
-      if (!targetDest && trimmedNote) {
-        for (const city of QUICK_DESTINATIONS) {
-          if (trimmedNote.includes(city)) {
-            targetDest = city
-            break
-          }
-        }
-      }
-      if (!targetDest) {
-        targetDest = "오사카"
-      }
-
-      const range = parseDateRangeInfo(startDate, endDate)
-      const durationText = range?.duration ? ` ${range.duration}` : ""
-
-      let tripTitle = `${targetDest}${durationText} 여행 일정`
-      if (trimmedNote) {
-        const firstLine = trimmedNote.split("\n")[0].trim()
-        const withoutDupDest = firstLine.startsWith(targetDest)
-          ? firstLine.slice(targetDest.length).trim()
-          : firstLine
-        const snippet =
-          withoutDupDest.length > 18
-            ? withoutDupDest.slice(0, 18) + "..."
-            : withoutDupDest
-        if (snippet) {
-          tripTitle = `${targetDest} · ${snippet}`
-        }
-      }
-
-      const finalStartDate = startDate || "2026-10-24"
-      const finalEndDate = endDate || "2026-10-27"
-
-      const newTrip = await tripService.createTrip({
-        title: tripTitle,
-        destination: targetDest,
-        startDate: finalStartDate,
-        endDate: finalEndDate,
-        userId: currentUser.id,
-      })
-
-      window.dispatchEvent(new Event("wandermap:trips-updated"))
-      setTimeout(() => {
-        router.push(`/trips/${newTrip.inviteCode || newTrip.id}`)
-      }, 650)
-    } catch (err) {
-      console.error("일정 생성 오류:", err)
-      alert("여행 일정 생성 중 오류가 발생했습니다.")
-      setIsSubmittingPlan(false)
-    } finally {
-      clearTimeout(stepTimer)
     }
   }
 
@@ -305,140 +199,39 @@ export function AiPromptHub({ currentUser, onOpenManualModal }: AiPromptHubProps
         </div>
 
         {/* =================================================================
-            [하단 영역] 일정 계획을 함께 세워볼까요? (자유롭게 메모·코스 작성)
+            [하단 영역] AI 일정 추천 (실제 Gemini + Places 연동 전까지 준비 중 안내)
            ================================================================= */}
-        <div className="rounded-b-3xl border-t border-[#E2E2DA]/80 bg-[#FAFAF7]/90 overflow-hidden">
-          <button
-            type="button"
-            onClick={handleTogglePlan}
-            className="w-full px-5 sm:px-6 py-3.5 flex items-center justify-between text-left hover:bg-[#EDFAF4]/40 transition cursor-pointer group"
-          >
-            <div className="flex items-center gap-2.5">
-              <span className="flex size-7 items-center justify-center rounded-lg bg-[#EDFAF4] text-[#1A9E7A]">
+        <div className="rounded-b-3xl border-t border-[#E2E2DA]/80 bg-[#FAFAF7]/90 px-5 sm:px-6 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#F0F0EA] text-[#8A8A93]">
                 <PenLine className="size-4" />
               </span>
-              <span className="text-sm sm:text-[15px] font-extrabold text-[#18181B] group-hover:text-[#1A9E7A] transition">
-                일정 계획을 함께 세워볼까요?
-              </span>
-              {(destination.trim() || (startDate && endDate)) && (
-                <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md bg-[#EDFAF4] text-[#1A9E7A] text-xs font-bold">
-                  위 여행지 · 날짜 함께 반영
-                </span>
-              )}
-            </div>
-
-            <ChevronDown
-              className={`size-4.5 text-[#6B6B72] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                isPlanOpen ? "rotate-180 text-[#1A9E7A]" : ""
-              }`}
-            />
-          </button>
-
-          {/* 부드러운 60fps 펼침 영역 (CSS Grid 0fr -> 1fr) */}
-          <div
-            className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[grid-template-rows,opacity] ${
-              isPlanOpen
-                ? "grid-rows-[1fr] opacity-100"
-                : "grid-rows-[0fr] opacity-0 pointer-events-none"
-            }`}
-          >
-            <div className="overflow-hidden">
-              <div className="px-5 sm:px-6 pb-5 pt-1 space-y-3">
-                {/* 자유롭게 작성 가능한 멀티라인 노트 + 일정 세우기 버튼 */}
-                <form
-                  onSubmit={handlePlanDraftCreate}
-                  className="rounded-2xl border border-[#E2E2DA] bg-white p-3.5 focus-within:border-[#1A9E7A] focus-within:ring-3 focus-within:ring-[#1A9E7A]/10 transition shadow-2xs space-y-2.5"
-                >
-                  <textarea
-                    ref={planTextareaRef}
-                    rows={3}
-                    value={planNote}
-                    onChange={handlePlanNoteChange}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault()
-                        handlePlanDraftCreate()
-                      }
-                    }}
-                    placeholder="가고 싶은 장소, 먹어보고 싶은 맛집, 첫째 날·둘째 날에 하고 싶은 일정 등 떠오르는 계획을 자유롭게 적어보세요."
-                    className="w-full bg-transparent outline-none resize-none text-sm sm:text-[15px] text-[#18181B] placeholder:text-[#8A8A93] font-medium leading-relaxed custom-scrollbar"
-                  />
-
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F2F2EC]">
-                    <span className="text-xs font-semibold text-[#8A8A93]">
-                      Enter로 바로 시작 · Shift + Enter로 줄바꿈
-                    </span>
-
-                    <button
-                      type="submit"
-                      disabled={isSubmittingPlan || (!planNote.trim() && !destination.trim())}
-                      className="shrink-0 flex items-center gap-1.5 h-10 px-4 sm:px-5 rounded-xl bg-[#1A9E7A] hover:bg-[#158063] text-white text-sm font-extrabold shadow-xs transition disabled:opacity-35 cursor-pointer"
-                    >
-                      <span>일정 세우기</span>
-                      <CornerDownLeft className="size-3.5 opacity-80" />
-                    </button>
-                  </div>
-                </form>
-
-                {/* 빠른 여행 테마 칩 (클릭 시 작성창에 자연스럽게 추가) */}
-                <div className="flex flex-wrap items-center gap-2">
-                  {PLAN_QUICK_TAGS.map((tag) => {
-                    const isPicked = planNote.includes(tag.text)
-                    return (
-                      <button
-                        key={tag.label}
-                        type="button"
-                        onClick={() => {
-                          if (isPicked) {
-                            setPlanNote(planNote.replace(tag.text, "").trim())
-                          } else {
-                            setPlanNote((prev) =>
-                              prev.trim() ? `${prev.trim()}\n${tag.text}` : tag.text
-                            )
-                          }
-                        }}
-                        className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer ${
-                          isPicked
-                            ? "border-[#1A9E7A] bg-[#EDFAF4] text-[#1A9E7A]"
-                            : "border-[#E2E2DA] bg-white hover:border-[#1A9E7A]/50 text-[#52525B]"
-                        }`}
-                      >
-                        {tag.label}
-                      </button>
-                    )
-                  })}
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-extrabold text-[#71717A]">
+                    AI 일정 추천
+                  </span>
+                  <span className="rounded-full bg-[#ECECE6] px-2 py-0.5 text-[11px] font-bold text-[#6B6B72] whitespace-nowrap">
+                    준비 중
+                  </span>
                 </div>
+                <p className="text-xs font-medium text-[#8A8A93] mt-0.5">
+                  실제 지도 좌표와 연동되는 AI 동선 추천을 준비하고 있어요.
+                </p>
               </div>
             </div>
+
+            <button
+              type="button"
+              disabled
+              className="shrink-0 whitespace-nowrap rounded-xl border border-[#E2E2DA] bg-[#F4F4F0] px-3.5 py-2 text-xs font-bold text-[#9CA3AF] cursor-not-allowed"
+            >
+              준비 중
+            </button>
           </div>
         </div>
       </div>
-
-      {/* 일정 준비 중 로딩 모달 (반짝임 제거, 나침반 아이콘 적용) */}
-      {isSubmittingPlan && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="relative w-full max-w-sm rounded-3xl border border-[#E2E2DA] bg-white p-8 text-center space-y-5 shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="relative size-16 mx-auto">
-              <div className="absolute inset-0 rounded-full border-4 border-[#1A9E7A]/20" />
-              <div className="absolute inset-0 rounded-full border-4 border-[#1A9E7A] border-t-transparent animate-spin" />
-              <div className="absolute inset-0 flex items-center justify-center">
-                <Compass className="size-6 text-[#1A9E7A]" />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <h3 className="text-base sm:text-lg font-extrabold text-[#18181B]">
-                {loadingStep === 1
-                  ? "작성하신 여행 계획을 정리하고 있어요..."
-                  : "일자별 동선과 여행 보드를 구성하고 있습니다"}
-              </h3>
-              <p className="text-sm text-[#6B6B72]">
-                잠시만 기다려 주시면 여행 일정 페이지로 바로 이동합니다.
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
