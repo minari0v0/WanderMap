@@ -13,6 +13,12 @@ import { TripRecordView } from "@/components/trip-detail/trip-record-view"
 import { TripManageMenu } from "@/components/trip-detail/trip-manage-menu"
 import { GuestLockNotice } from "@/components/trip-detail/guest-lock-notice"
 import {
+  MobileScheduleSheet,
+  MOBILE_SNAP_PEEK,
+  MOBILE_SNAP_HALF,
+} from "@/components/trip-detail/mobile-schedule-sheet"
+import { openMobileSidebar } from "@/components/layout/workspace-sidebar"
+import {
   tripService,
   type TripResponse,
   type TripItineraryResponse,
@@ -38,6 +44,7 @@ import {
   X,
   Map as MapIcon,
   BookOpen,
+  Menu,
 } from "lucide-react"
 
 interface WanderMapProps {
@@ -409,8 +416,87 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
     [places, activeId]
   )
 
+  const [isMobileViewport, setIsMobileViewport] = useState(false)
+  const [viewportHeight, setViewportHeight] = useState(844)
+  const [mobileSnapPoint, setMobileSnapPoint] = useState<number | string | null>(MOBILE_SNAP_HALF)
+  const mobileDefaultSnapAppliedRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const mq = window.matchMedia("(max-width: 1023px)")
+    const sync = () => {
+      setIsMobileViewport(mq.matches)
+      setViewportHeight(window.innerHeight || 844)
+    }
+    sync()
+    mq.addEventListener("change", sync)
+    window.addEventListener("resize", sync)
+    return () => {
+      mq.removeEventListener("change", sync)
+      window.removeEventListener("resize", sync)
+    }
+  }, [])
+
+  // 여행 기간 중(오늘이 여행 날짜)이면 접힘(peek) + 오늘 이동 구간 카드를 기본으로, 계획 중이면 중간(half) 기본
+  useEffect(() => {
+    if (!trip || mobileDefaultSnapAppliedRef.current === trip.id) return
+    mobileDefaultSnapAppliedRef.current = trip.id
+
+    const now = new Date()
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+    const isDuringTrip =
+      Boolean(trip.startDate && trip.endDate) &&
+      todayKey >= trip.startDate &&
+      todayKey <= trip.endDate
+
+    if (isDuringTrip) {
+      setMobileSnapPoint(MOBILE_SNAP_PEEK)
+      const todayDayObj = itinerary?.days?.find((d) => d.date === todayKey)
+      if (todayDayObj) {
+        setActiveDay(todayDayObj.dayNumber)
+        const nowMin = now.getHours() * 60 + now.getMinutes()
+        const dayPlaces = todayDayObj.places || []
+        let targetPlaceId: string | null = dayPlaces[0] ? String(dayPlaces[0].id) : null
+        for (let i = 0; i < dayPlaces.length - 1; i++) {
+          const m1 = (dayPlaces[i].expectedVisitTime || "").match(/^(\d{1,2}):(\d{2})/)
+          const m2 = (dayPlaces[i + 1].expectedVisitTime || "").match(/^(\d{1,2}):(\d{2})/)
+          if (m1 && m2) {
+            const sMin = Number(m1[1]) * 60 + Number(m1[2])
+            const eMin = Number(m2[1]) * 60 + Number(m2[2])
+            if (nowMin >= sMin && nowMin < eMin) {
+              targetPlaceId = String(dayPlaces[i + 1].id)
+              break
+            }
+          }
+        }
+        if (targetPlaceId) setActiveId(targetPlaceId)
+      }
+    } else {
+      setMobileSnapPoint(MOBILE_SNAP_HALF)
+    }
+  }, [trip, itinerary])
+
+  const mobileFitBoundsPadding = useMemo(() => {
+    if (!isMobileViewport) return undefined
+    const snapNum =
+      typeof mobileSnapPoint === "number" ? mobileSnapPoint : MOBILE_SNAP_HALF
+    return {
+      top: 124,
+      right: 28,
+      bottom: Math.min(Math.round(viewportHeight * snapNum) + 24, viewportHeight - 160),
+      left: 28,
+    }
+  }, [isMobileViewport, mobileSnapPoint, viewportHeight])
+
   function handleSelectPlaceFromMap(id: string) {
     setActiveId(id)
+    if (isMobileViewport) {
+      // 모바일에서는 핀 클릭 시 시트 카드/목록이 그 장소로 이동하도록 강조만 유지
+      if (typeof mobileSnapPoint === "number" && mobileSnapPoint > MOBILE_SNAP_HALF + 0.05) {
+        setMobileSnapPoint(MOBILE_SNAP_HALF)
+      }
+      return
+    }
     setDetailTab("info")
     setIsDetailViewOpen(true)
   }
@@ -885,15 +971,176 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
   const cleanTitle = formatCleanTripTitle(trip.title, trip.destination)
   const totalDaysCount = itinerary?.totalDays || 3
   const periodInfo = formatHeaderPeriod(trip.startDate, trip.endDate)
+  const memberCountDisplay = sharedOwner?.memberCount || trip.members?.length || 1
+  const mobileShortPeriod = (() => {
+    if (!trip.startDate || !trip.endDate) return periodInfo.rangeText
+    const s = trip.startDate.split("-")
+    const e = trip.endDate.split("-")
+    if (s.length === 3 && e.length === 3) {
+      return `${Number(s[1])}.${s[2]} – ${Number(e[1])}.${e[2]}`
+    }
+    return periodInfo.rangeText
+  })()
+
+  const mobileHeaderNode = (
+    <div
+      className={
+        activeMainTab === "schedule"
+          ? "lg:hidden pointer-events-none absolute inset-x-4 top-3.5 z-30 flex flex-col gap-2"
+          : "lg:hidden shrink-0 border-b border-[#E2E2DA] bg-white px-4 py-3 flex flex-col gap-2 z-30"
+      }
+    >
+      {/* 1줄: ☰ 메뉴, 여행 제목 + 날짜·인원, ⋯ (또는 게스트 액션) */}
+      <div className="pointer-events-auto flex items-center gap-2">
+        {currentUser ? (
+          <button
+            type="button"
+            onClick={openMobileSidebar}
+            aria-label="메뉴 열기"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full border border-[#E2E2DA] bg-white/95 text-[#18181B] shadow-[0_4px_14px_rgba(24,24,27,0.10)] active:scale-95 transition cursor-pointer"
+          >
+            <Menu className="size-5" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => router.push("/")}
+            aria-label="홈으로 이동"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full border border-[#E2E2DA] bg-white/95 text-[#1A9E7A] shadow-[0_4px_14px_rgba(24,24,27,0.10)] active:scale-95 transition cursor-pointer"
+          >
+            <Compass className="size-5" />
+          </button>
+        )}
+
+        <div className="min-w-0 flex-1 h-11 rounded-[22px] border border-[#E2E2DA] bg-white/95 px-4 shadow-[0_4px_14px_rgba(24,24,27,0.10)] flex flex-col justify-center">
+          <h1 className="truncate text-[15px] font-black tracking-tight text-[#18181B] leading-tight">
+            {cleanTitle}
+          </h1>
+          <p className="truncate text-[11px] font-medium text-[#5F5F66] leading-snug">
+            {mobileShortPeriod} · {memberCountDisplay}명
+          </p>
+        </div>
+
+        {isMember && !readOnly ? (
+          <TripManageMenu
+            trip={trip}
+            currentUserId={currentUser?.id}
+            buttonClassName="flex size-11 shrink-0 items-center justify-center rounded-full border border-[#E2E2DA] bg-white/95 text-[#18181B] shadow-[0_4px_14px_rgba(24,24,27,0.10)] hover:bg-white cursor-pointer"
+            onTripUpdated={async (updated) => {
+              const datesChanged =
+                updated.startDate !== trip.startDate ||
+                updated.endDate !== trip.endDate
+              const codeChanged = updated.inviteCode !== trip.inviteCode
+              setTrip(updated)
+              if (datesChanged) {
+                try {
+                  const refreshed = await tripService.getItinerary(updated.id)
+                  setItinerary(refreshed)
+                  setActiveDay((prev) =>
+                    Math.min(prev, Math.max(1, refreshed.totalDays))
+                  )
+                } catch {}
+              }
+              if (codeChanged) {
+                router.replace(`/trips/${updated.inviteCode}`)
+              }
+            }}
+            onTripRemoved={() => {
+              router.push("/dashboard")
+            }}
+          />
+        ) : isUnauthenticatedGuest ? (
+          <button
+            type="button"
+            onClick={() =>
+              router.push(
+                `/login?redirect=${encodeURIComponent(`/trips/${trip.inviteCode || tripId}`)}`
+              )
+            }
+            className="h-11 shrink-0 whitespace-nowrap rounded-full bg-[#1A9E7A] px-3.5 text-xs font-extrabold text-white shadow-[0_4px_14px_rgba(24,24,27,0.14)] cursor-pointer"
+          >
+            로그인
+          </button>
+        ) : isNonMemberLoggedIn ? (
+          <button
+            type="button"
+            disabled={isJoining}
+            onClick={handleJoinTrip}
+            className="h-11 shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full bg-[#1A9E7A] px-3.5 text-xs font-extrabold text-white shadow-[0_4px_14px_rgba(24,24,27,0.14)] disabled:opacity-50 cursor-pointer"
+          >
+            {isJoining ? <Loader2 className="size-3.5 animate-spin" /> : <UserPlus className="size-3.5" />}
+            <span>참여</span>
+          </button>
+        ) : null}
+      </div>
+
+      {/* 2줄: 일정/기록 전환 + 접속자 아바타·공유 */}
+      {isMember && !readOnly && (
+        <div className="pointer-events-auto flex items-center justify-between gap-2">
+          <div
+            role="tablist"
+            aria-label="모바일 여행 보기 모드"
+            className="inline-flex items-center gap-1 rounded-2xl border border-[#E2E2DA] bg-white/95 p-1 shadow-[0_4px_14px_rgba(24,24,27,0.08)]"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeMainTab === "schedule"}
+              onClick={() => handleSwitchMainTab("schedule")}
+              className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-xl px-3 text-[13px] font-black whitespace-nowrap transition cursor-pointer ${
+                activeMainTab === "schedule"
+                  ? "bg-[#E9F6F0] text-[#0F7659]"
+                  : "text-[#5F5F66]"
+              }`}
+            >
+              <MapIcon className="size-3.5 shrink-0" />
+              <span>일정</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeMainTab === "record"}
+              onClick={() => handleSwitchMainTab("record")}
+              className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-xl px-3 text-[13px] font-black whitespace-nowrap transition cursor-pointer ${
+                activeMainTab === "record"
+                  ? "bg-[#E9F6F0] text-[#0F7659]"
+                  : "text-[#5F5F66]"
+              }`}
+            >
+              <BookOpen className="size-3.5 shrink-0" />
+              <span>기록</span>
+            </button>
+          </div>
+
+          <div className="shrink-0">
+            <MembersBox
+              tripId={trip.id}
+              inviteCode={trip.inviteCode}
+              createdById={trip.createdById}
+              createdByName={trip.createdByName}
+              readOnly={isGuest}
+              currentUser={currentUser}
+              currentUserRole={currentUserRole}
+              members={trip.members}
+              onCopySuccess={(msg) => showToast(msg, "success")}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  )
 
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-[#F8F8F6]">
       {/* 우측 메인 작업 영역 (좌측 사이드바는 로그인 유저 대상 WorkspaceAppShell에서 풀높이로 고정 제공) */}
-      <div className="flex-1 flex flex-col h-dvh min-w-0 overflow-hidden">
-        {/* 상단 헤더: 좌측(목적지 배지 + 여행 제목 + 기간) / 우측(멤버 아바타 + 공유 드롭다운 + 취향 설문) */}
+      <div className="relative flex-1 flex flex-col h-dvh min-w-0 overflow-hidden">
+        {/* 모바일 기록 탭용 고정 2줄 헤더 */}
+        {activeMainTab === "record" && mobileHeaderNode}
+
+        {/* 데스크톱 상단 헤더 (lg 이상 전용) */}
         <header
-          className={`relative flex h-20 shrink-0 items-center justify-between border-b border-[#E2E2DA] bg-white pr-5 sm:pr-7 shadow-2xs z-40 ${
-            isGuest ? "pl-5 sm:pl-7" : "pl-16 lg:pl-7"
+          className={`hidden lg:flex relative h-20 shrink-0 items-center justify-between border-b border-[#E2E2DA] bg-white pr-5 sm:pr-7 shadow-2xs z-40 ${
+            isGuest ? "pl-5 sm:pl-7" : "pl-7"
           }`}
         >
           <div className="flex items-center gap-3.5 min-w-0">
@@ -1092,16 +1339,19 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
           </div>
         </header>
 
-        {/* 메인 2단 레이아웃: CSS hidden으로 유지해 탭 전환 시 MapView 재마운트·API 재호출 0회 보장 */}
+        {/* 메인 2단 레이아웃(데스크톱) + 전체화면 지도/바텀시트(모바일): CSS hidden으로 유지해 MapView 재마운트 0회 보장 */}
         <main
           className={
             activeMainTab === "schedule"
-              ? "flex-1 grid grid-cols-1 lg:grid-cols-[1fr_440px] gap-4 p-4 overflow-hidden bg-[#F8F8F6]"
+              ? "relative flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[1fr_440px] lg:gap-4 lg:p-4 overflow-hidden bg-[#F8F8F6]"
               : "hidden"
           }
         >
-          {/* 좌측(중앙) 영역: 별도 패널 분할 없이 지도가 100% 꽉 차게 렌더링 (핀 클릭 시 1단계 '장소 정보' 탭 오픈) */}
-          <div className="relative h-full min-h-0 rounded-2xl border border-[#E2E2DA] bg-white shadow-xs overflow-hidden">
+          {/* 모바일 일정 탭 전용 지도 위 2줄 플로팅 헤더 */}
+          {activeMainTab === "schedule" && mobileHeaderNode}
+
+          {/* 좌측(중앙) 영역: 모바일은 100dvh 전체화면 지도, 데스크톱은 2단 좌측 지도 */}
+          <div className="relative flex-1 h-full min-h-0 lg:rounded-2xl lg:border lg:border-[#E2E2DA] bg-white lg:shadow-xs overflow-hidden">
             <MapView
               places={places}
               activeId={selectedPlace?.id || activeId}
@@ -1110,6 +1360,10 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
               activeDay={activeDay}
               dayDate={currentDayObj?.date}
               readOnly={isGuest}
+              fitBoundsPadding={mobileFitBoundsPadding}
+              panToActiveOnChange={
+                isMobileViewport && mobileSnapPoint === MOBILE_SNAP_PEEK
+              }
               onOpenAddModalWithPlace={(searched: PlaceSearchItem) => {
                 setModalInitialPlace(searched)
                 setIsAddPlaceModalOpen(true)
@@ -1163,8 +1417,8 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
             )}
           </div>
 
-          {/* 우측 컬럼: 장소 선택 시 같은 컨테이너 안에서 상세 [장소 정보 | 기록] 뷰로 부드럽게 슬라이드 전환 */}
-          <div className="flex flex-col h-full min-h-0 overflow-hidden">
+          {/* 데스크톱 우측 컬럼: 장소 선택 시 같은 컨테이너 안에서 상세 [장소 정보 | 기록] 뷰로 부드럽게 슬라이드 전환 */}
+          <div className="hidden lg:flex flex-col h-full min-h-0 overflow-hidden">
             <ItineraryTimeline
               places={places}
               activeId={selectedPlace?.id || activeId}
@@ -1202,6 +1456,51 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
               totalDays={totalDaysCount}
             />
           </div>
+
+          {/* 모바일(< lg) 전용 3단계 일정 바텀 시트 (게스트 뷰도 읽기 전용으로 동일 시트 공유) */}
+          {isMobileViewport && activeMainTab === "schedule" && (
+            <MobileScheduleSheet
+              open={true}
+              snapPoint={mobileSnapPoint}
+              onSnapPointChange={setMobileSnapPoint}
+              itineraryDays={itinerary?.days || []}
+              onHighlightPlace={(id) => setActiveId(id)}
+              places={places}
+              activeId={selectedPlace?.id || activeId}
+              activeDay={activeDay}
+              onChangeDay={handleChangeDay}
+              dayDate={currentDayObj?.date}
+              isDetailViewOpen={isDetailViewOpen}
+              detailTab={detailTab}
+              onChangeDetailTab={setDetailTab}
+              onSelectPlace={handleSelectPlaceFromList}
+              onCloseDetailView={() => setIsDetailViewOpen(false)}
+              onVote={handleVote}
+              onOpenAddPlaceModal={() => {
+                setModalInitialPlace(null)
+                setIsAddPlaceModalOpen(true)
+              }}
+              onAddPlaceSubmit={handleAddPlaceSubmit}
+              onUpdatePlaceDiary={handleUpdatePlaceDiary}
+              onMovePlaceToDay={handleMovePlaceToDay}
+              onDeletePlace={handleDeletePlace}
+              expenseSummary={expenseSummary}
+              tripMembers={trip.members}
+              currentUserId={currentUser?.id}
+              onAddExpense={handleAddExpense}
+              onDeleteExpense={handleDeleteExpense}
+              readOnly={isGuest}
+              guestMode={isUnauthenticatedGuest ? "unauthenticated" : isNonMemberLoggedIn ? "non-member" : null}
+              isJoining={isJoining}
+              onGuestLogin={() =>
+                router.push(
+                  `/login?redirect=${encodeURIComponent(`/trips/${trip.inviteCode || tripId}`)}`
+                )
+              }
+              onGuestJoin={handleJoinTrip}
+              totalDays={totalDaysCount}
+            />
+          )}
         </main>
 
         {/* 기록 & 정산 뷰 (같은 페이지 내 즉시 전환, 게스트 직접 접근 시 잠금 안내) */}

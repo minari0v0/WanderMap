@@ -6,6 +6,7 @@ import {
   Compass,
   Plane,
   Calendar,
+  Menu,
   X,
 } from "lucide-react"
 import { GradientBackground } from "@/components/ui/jade-sky"
@@ -13,7 +14,7 @@ import { Hero } from "@/components/ui/animated-hero"
 import { LandingMapPreview } from "@/components/home/landing-map-preview"
 import { authService, type UserResponse } from "@/lib/auth-service"
 import { tripService } from "@/lib/trip-service"
-import { WorkspaceSidebar } from "@/components/layout/workspace-sidebar"
+import { openMobileSidebar } from "@/components/layout/workspace-sidebar"
 import { AiPromptHub } from "@/components/home/ai-prompt-hub"
 import { DateRangePicker, parseDateRangeInfo } from "@/components/ui/date-range-picker"
 
@@ -112,6 +113,18 @@ export default function HomePage() {
   if (currentUser) {
     return (
       <>
+        {/* 모바일 전용 상단 메뉴 바 */}
+        <header className="lg:hidden flex items-center justify-between px-4 pt-3 shrink-0">
+          <button
+            type="button"
+            onClick={openMobileSidebar}
+            aria-label="메뉴 열기"
+            className="flex size-11 items-center justify-center rounded-full border border-[#E2E2DA] bg-white/95 text-[#18181B] shadow-xs active:scale-95 transition cursor-pointer"
+          >
+            <Menu className="size-5" />
+          </button>
+        </header>
+
         {/* 중앙 올인원 트래블 컴포저 영역 */}
         <main className="flex-1 h-full overflow-y-auto flex flex-col justify-center items-center animate-in fade-in duration-150">
           <AiPromptHub

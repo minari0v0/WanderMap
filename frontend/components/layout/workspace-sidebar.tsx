@@ -35,6 +35,12 @@ import { DateRangePicker, parseDateRangeInfo } from "@/components/ui/date-range-
 import { ProfileEditModal } from "@/components/modals/profile-edit-modal"
 import { PassportProfileModal } from "@/components/modals/passport-profile-modal"
 
+export function openMobileSidebar() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("wandermap:open-mobile-sidebar"))
+  }
+}
+
 export interface WorkspaceSidebarProps {
   currentTripId?: string | number
   onOpenNewTripModal?: () => void
@@ -198,13 +204,18 @@ export function WorkspaceSidebar({
         loadTrips(latestSession.id)
       }
     }
+    function handleOpenMobileSidebar() {
+      setIsMobileOpen(true)
+    }
     window.addEventListener("wandermap:user-updated", handleUserUpdated)
     window.addEventListener("wandermap:open-create-trip", handleOpenCreateTripEvent)
     window.addEventListener("wandermap:trips-updated", handleTripsUpdated)
+    window.addEventListener("wandermap:open-mobile-sidebar", handleOpenMobileSidebar)
     return () => {
       window.removeEventListener("wandermap:user-updated", handleUserUpdated)
       window.removeEventListener("wandermap:open-create-trip", handleOpenCreateTripEvent)
       window.removeEventListener("wandermap:trips-updated", handleTripsUpdated)
+      window.removeEventListener("wandermap:open-mobile-sidebar", handleOpenMobileSidebar)
     }
   }, [])
 
@@ -672,18 +683,7 @@ export function WorkspaceSidebar({
 
   return (
     <>
-      {/* 모바일 햄버거 토글 버튼 */}
-      <div className="lg:hidden fixed top-4 left-4 z-40">
-        <button
-          onClick={() => setIsMobileOpen(true)}
-          className="flex size-10 items-center justify-center rounded-xl bg-white/95 border border-[#E2E2DA] shadow-sm text-[#18181B]"
-          aria-label="사이드바 열기"
-        >
-          <Menu className="size-5" />
-        </button>
-      </div>
-
-      {/* 모바일 슬라이드 오버 드로어 */}
+      {/* 모바일 슬라이드 오버 드로어 (각 페이지 헤더의 ☰ 버튼에서 wandermap:open-mobile-sidebar 이벤트로 열림) */}
       {isMobileOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex">
           <div

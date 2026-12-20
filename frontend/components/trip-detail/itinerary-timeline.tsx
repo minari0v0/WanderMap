@@ -70,6 +70,8 @@ export interface ItineraryTimelineProps {
   onGuestLogin?: () => void
   onGuestJoin?: () => void
   totalDays?: number
+  hideDayTabs?: boolean
+  embedded?: boolean
 }
 
 const PLACE_CATEGORIES = ["맛집", "카페 · 디저트", "관광 · 명소", "숙소", "쇼핑"]
@@ -115,6 +117,8 @@ export function ItineraryTimeline({
   onGuestLogin,
   onGuestJoin,
   totalDays = 3,
+  hideDayTabs = false,
+  embedded = false,
 }: ItineraryTimelineProps) {
   const [isEditMode, setIsEditMode] = useState(false)
   const [openTimePlaceId, setOpenTimePlaceId] = useState<string | null>(null)
@@ -171,7 +175,11 @@ export function ItineraryTimeline({
   }
 
   return (
-    <div className="flex-1 flex flex-col rounded-2xl border border-[#E2E2DA] bg-white shadow-xs overflow-hidden text-[#18181B]">
+    <div
+      className={`flex-1 flex flex-col bg-white overflow-hidden text-[#18181B] ${
+        embedded ? "" : "rounded-2xl border border-[#E2E2DA] shadow-xs"
+      }`}
+    >
       {/* 좌우 슬라이드 컨테이너: [좌측 50%: 일정 장소 리스트] ↔ [우측 50%: 선택한 장소 상세 및 마크다운 기록] */}
       <div
         className={`flex w-[200%] h-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
@@ -183,30 +191,40 @@ export function ItineraryTimeline({
            ================================================================= */}
         <div className="w-1/2 h-full flex flex-col overflow-hidden">
           {/* 1. 상단: Day 탭 바 */}
-          <div className="px-4 pt-3.5 pb-3 border-b border-[#E2E2DA] bg-[#FBFBF9] shrink-0">
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
-              {Array.from({ length: totalDays }, (_, i) => i + 1).map((day) => (
-                <button
-                  key={day}
-                  type="button"
-                  onClick={() => {
-                    onChangeDay(day)
-                    setOpenTimePlaceId(null)
-                    setIsEditMode(false)
-                  }}
-                  className={`px-4 py-2 rounded-xl text-sm font-extrabold transition shrink-0 cursor-pointer ${
-                    activeDay === day
-                      ? "bg-[#1A9E7A] text-white shadow-xs"
-                      : "bg-white border border-[#E2E2DA] text-[#52525B] hover:border-[#1A9E7A]/50 hover:text-[#18181B]"
-                  }`}
-                >
-                  Day {day}
-                </button>
-              ))}
-            </div>
+          <div
+            className={`px-4 border-b border-[#E2E2DA] bg-[#FBFBF9] shrink-0 ${
+              hideDayTabs ? "py-2" : "pt-3.5 pb-3"
+            }`}
+          >
+            {!hideDayTabs && (
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                {Array.from({ length: totalDays }, (_, i) => i + 1).map((day) => (
+                  <button
+                    key={day}
+                    type="button"
+                    onClick={() => {
+                      onChangeDay(day)
+                      setOpenTimePlaceId(null)
+                      setIsEditMode(false)
+                    }}
+                    className={`px-4 py-2 rounded-xl text-sm font-extrabold transition shrink-0 cursor-pointer ${
+                      activeDay === day
+                        ? "bg-[#1A9E7A] text-white shadow-xs"
+                        : "bg-white border border-[#E2E2DA] text-[#52525B] hover:border-[#1A9E7A]/50 hover:text-[#18181B]"
+                    }`}
+                  >
+                    Day {day}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* 서브 라인: 선택된 일자의 날짜/요일 & 우측 편집 토글 */}
-            <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-[#E2E2DA]/60">
+            <div
+              className={`flex items-center justify-between ${
+                hideDayTabs ? "" : "mt-3 pt-2.5 border-t border-[#E2E2DA]/60"
+              }`}
+            >
               <div className="flex items-center gap-2">
                 <span className="text-[15px] font-black text-[#18181B]">
                   {formattedDate || `${activeDay}일차`}

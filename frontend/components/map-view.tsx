@@ -152,6 +152,8 @@ export function MapView({
   dayDate,
   readOnly = false,
   onOpenAddModalWithPlace,
+  fitBoundsPadding,
+  panToActiveOnChange = false,
 }: {
   places: Place[]
   activeId: string | null
@@ -161,6 +163,8 @@ export function MapView({
   dayDate?: string
   readOnly?: boolean
   onOpenAddModalWithPlace?: (place: PlaceSearchItem) => void
+  fitBoundsPadding?: { top: number; right: number; bottom: number; left: number }
+  panToActiveOnChange?: boolean
 }) {
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() || ""
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
@@ -605,15 +609,27 @@ export function MapView({
       }, 75)
     }
 
-    // 장소 목록 자체가 바뀔 때만 자동 fitBounds (사용자가 수동 줌/드래그할 때는 유지)
-    const fitKey = geoPlaces.map((p) => `${p.id}:${p.latitude},${p.longitude}`).join("|")
+    // 장소 목록 또는 모바일 시트 패딩이 바뀔 때 자동 fitBounds (보이는 영역 가운데 정렬)
+    const padTop = fitBoundsPadding?.top ?? 96
+    const padRight = fitBoundsPadding?.right ?? 56
+    const padBottom = fitBoundsPadding?.bottom ?? 56
+    const padLeft = fitBoundsPadding?.left ?? 56
+    const fitKey = `${geoPlaces.map((p) => `${p.id}:${p.latitude},${p.longitude}`).join("|")}@@${padTop},${padRight},${padBottom},${padLeft}`
     if (fitKey !== lastFitKeyRef.current && !previewPlace) {
       lastFitKeyRef.current = fitKey
       if (path.length === 1) {
         map.setCenter(path[0])
         map.setZoom(15)
+        if (padBottom > padTop) {
+          map.panBy(0, Math.round((padBottom - padTop) / 2))
+        }
       } else if (path.length >= 2) {
-        map.fitBounds(bounds, { top: 96, right: 56, bottom: 56, left: 56 })
+        map.fitBounds(bounds, {
+          top: padTop,
+          right: padRight,
+          bottom: padBottom,
+          left: padLeft,
+        })
       }
     }
 
@@ -626,7 +642,28 @@ export function MapView({
         window.clearInterval(animTimer)
       }
     }
-  }, [mapMode, geoPlaces, activeId, previewPlace, activeGeoSegmentIndex, mapZoom])
+  }, [mapMode, geoPlaces, activeId, previewPlace, activeGeoSegmentIndex, mapZoom, fitBoundsPadding])
+
+  // 모바일 접힘 카드 스와이프 시 선택된 핀으로 지도 부드럽게 이동
+  const lastPannedActiveIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!panToActiveOnChange || mapMode !== "google" || !mapInstanceRef.current || !activeId) {
+      return
+    }
+    if (lastPannedActiveIdRef.current === activeId) return
+    lastPannedActiveIdRef.current = activeId
+    const target = geoPlaces.find((p) => p.id === activeId)
+    if (!target || typeof target.latitude !== "number" || typeof target.longitude !== "number") {
+      return
+    }
+    const map = mapInstanceRef.current
+    map.panTo({ lat: target.latitude, lng: target.longitude })
+    const padTop = fitBoundsPadding?.top ?? 96
+    const padBottom = fitBoundsPadding?.bottom ?? 56
+    if (padBottom > padTop) {
+      map.panBy(0, Math.round((padBottom - padTop) / 2))
+    }
+  }, [panToActiveOnChange, mapMode, activeId, geoPlaces, fitBoundsPadding])
 
   // 3. 검색 미리보기 핀 표시
   useEffect(() => {
@@ -829,8 +866,8 @@ export function MapView({
         </>
       )}
 
-      {/* 상단 오버레이: 우측 장소 검색 바 (공유 드롭다운 z-40보다 아래 z-20 유지) */}
-      <div className="pointer-events-none absolute inset-x-4 top-4 z-20 flex items-start justify-end gap-2.5">
+      {/* 상단 오버레이: 우측 장소 검색 바 (모바일에서는 2줄 플로팅 헤더와 겹치지 않도록 데스크톱 전용) */}
+      <div className="pointer-events-none hidden lg:flex absolute inset-x-4 top-4 z-20 items-start justify-end gap-2.5">
         {mapMode !== "google" && fallbackReason && (
           <div
             className="pointer-events-auto mr-auto flex items-center gap-1.5 rounded-full border border-[#E2E2DA] bg-white/95 px-3 py-1.5 text-[11px] font-bold text-zinc-600 shadow-xs backdrop-blur-xs"

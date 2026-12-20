@@ -478,10 +478,11 @@ export function PlaceDiaryPanel({
                   <button
                     type="button"
                     onClick={() => onAddExpenseForPlace(Number(place.id))}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#1A9E7A]/35 bg-[#EDFAF4] hover:bg-[#DCF4E8] text-xs font-extrabold text-[#148466] transition cursor-pointer"
+                    className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-xl border border-[#1A9E7A]/35 bg-[#EDFAF4] hover:bg-[#DCF4E8] text-xs font-extrabold text-[#148466] transition cursor-pointer"
                   >
-                    <Wallet className="size-3.5" />
-                    <span>이 장소에서 지출 추가</span>
+                    <Wallet className="size-3.5 shrink-0" />
+                    <span className="sm:hidden">지출 추가</span>
+                    <span className="hidden sm:inline">이 장소에서 지출 추가</span>
                   </button>
                 )}
 
@@ -489,7 +490,7 @@ export function PlaceDiaryPanel({
                   href={googleMapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E2E2DA] bg-[#FBFBF9] hover:border-[#1A9E7A] hover:bg-[#EDFAF4] text-xs font-extrabold text-[#18181B] hover:text-[#1A9E7A] transition"
+                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-xl border border-[#E2E2DA] bg-[#FBFBF9] hover:border-[#1A9E7A] hover:bg-[#EDFAF4] text-xs font-extrabold text-[#18181B] hover:text-[#1A9E7A] transition"
                 >
                   <ExternalLink className="size-3.5 text-[#1A9E7A]" />
                   <span>Google Maps에서 보기</span>

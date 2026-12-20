@@ -29,7 +29,9 @@ import {
   Footprints,
   Ruler,
   Map,
+  Menu,
 } from "lucide-react"
+import { openMobileSidebar } from "@/components/layout/workspace-sidebar"
 import { UserAvatar } from "@/components/ui/user-avatar"
 import { ProfileEditModal } from "@/components/modals/profile-edit-modal"
 import { MyJourneysView } from "@/components/trips/my-journeys-view"
@@ -696,11 +698,19 @@ export default function SettingsPage() {
           {/* 상단 워크스페이스 타이틀 바
               - '설정 및 내 여정'은 아래 프로필 카드 좌측 라인과 1:1 수직 정렬
               - '플래너 홈으로' 버튼만 좌측 바깥으로 삐죽 튀어나오도록 배치 */}
-          <div className="relative flex items-center gap-3.5 xl:block">
+          <div className="relative flex items-center gap-2.5 sm:gap-3.5 xl:block">
+            <button
+              type="button"
+              onClick={openMobileSidebar}
+              aria-label="메뉴 열기"
+              className="lg:hidden flex size-11 shrink-0 items-center justify-center rounded-full border border-[#E2E2DA] bg-white text-[#18181B] shadow-xs active:scale-95 transition cursor-pointer"
+            >
+              <Menu className="size-5" />
+            </button>
             <button
               type="button"
               onClick={() => router.push("/")}
-              className="xl:absolute xl:right-[calc(100%+20px)] xl:top-1/2 xl:-translate-y-1/2 px-4 py-2 rounded-full border border-[#E2E2DA] bg-white hover:bg-[#FBFBF9] hover:border-[#1A9E7A] hover:text-[#1A9E7A] text-xs sm:text-[13px] font-extrabold text-[#18181B] shadow-xs transition-all flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap active:scale-95"
+              className="xl:absolute xl:right-[calc(100%+20px)] xl:top-1/2 xl:-translate-y-1/2 min-h-[44px] px-3.5 sm:px-4 py-2 rounded-full border border-[#E2E2DA] bg-white hover:bg-[#FBFBF9] hover:border-[#1A9E7A] hover:text-[#1A9E7A] text-xs sm:text-[13px] font-extrabold text-[#18181B] shadow-xs transition-all flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap active:scale-95"
             >
               <ArrowLeft className="size-3.5" />
               <span>플래너 홈으로</span>
@@ -979,8 +989,8 @@ export default function SettingsPage() {
                               </p>
                             </div>
                           </div>
-                          <span className="inline-flex items-center gap-1 rounded-xl bg-[#F7F7F2] group-hover:bg-[#EDFAF4] px-3 py-1.5 text-xs font-bold text-[#52525B] group-hover:text-[#1A9E7A] transition">
-                            <Edit3 className="size-3.5" />
+                          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#F7F7F2] group-hover:bg-[#EDFAF4] px-3 py-1.5 text-xs font-bold text-[#52525B] group-hover:text-[#1A9E7A] transition">
+                            <Edit3 className="size-3.5 shrink-0" />
                             <span>수정</span>
                           </span>
                         </div>
