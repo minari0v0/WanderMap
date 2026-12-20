@@ -113,16 +113,26 @@ export default function HomePage() {
   if (currentUser) {
     return (
       <>
-        {/* 모바일 전용 상단 메뉴 바 */}
-        <header className="lg:hidden flex items-center justify-between px-4 pt-3 shrink-0">
+        {/* 모바일 전용 상단 메뉴 + 정중앙 브랜드 워드마크 바 */}
+        <header className="lg:hidden flex items-center justify-between px-4 pt-3.5 pb-1 shrink-0">
           <button
             type="button"
             onClick={openMobileSidebar}
             aria-label="메뉴 열기"
-            className="flex size-11 items-center justify-center rounded-full border border-[#E2E2DA] bg-white/95 text-[#18181B] shadow-xs active:scale-95 transition cursor-pointer"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full border border-[#E2E2DA] bg-white/95 text-[#18181B] shadow-xs active:scale-95 transition cursor-pointer"
           >
             <Menu className="size-5" />
           </button>
+          <button
+            type="button"
+            onClick={() => router.push("/")}
+            className="cursor-pointer"
+          >
+            <span className="text-[22px] font-black tracking-tight text-[#18181B] whitespace-nowrap">
+              WanderMap
+            </span>
+          </button>
+          <div className="w-11 shrink-0" aria-hidden />
         </header>
 
         {/* 중앙 올인원 트래블 컴포저 영역 */}

@@ -81,8 +81,8 @@ export function AiPromptHub({ currentUser, onOpenManualModal }: AiPromptHubProps
   return (
     <div className="relative flex flex-col items-center justify-center h-full w-full max-w-3xl mx-auto px-4 sm:px-6 select-none">
       {/* 1. 메인 헤드라인 */}
-      <div className="text-center mb-8 px-2">
-        <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-[#18181B] leading-tight">
+      <div className="text-center mb-6 sm:mb-8 px-2">
+        <h1 className="text-[26px] sm:text-4xl font-black tracking-tight text-[#18181B] leading-tight">
           {guidePhrase}
         </h1>
       </div>
@@ -98,7 +98,7 @@ export function AiPromptHub({ currentUser, onOpenManualModal }: AiPromptHubProps
             className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
           >
             {/* 목적지 입력 */}
-            <div className="flex-1 flex items-center gap-3 h-14 px-4 rounded-2xl bg-[#F7F7F2] border border-[#E2E2DA] focus-within:bg-white focus-within:border-[#1A9E7A] focus-within:ring-3 focus-within:ring-[#1A9E7A]/10 transition">
+            <div className="w-full sm:flex-1 shrink-0 flex items-center gap-3 h-14 px-4 rounded-2xl bg-[#F7F7F2] border border-[#E2E2DA] focus-within:bg-white focus-within:border-[#1A9E7A] focus-within:ring-3 focus-within:ring-[#1A9E7A]/10 transition">
               <MapPin className="size-5 text-[#1A9E7A] shrink-0" />
               <input
                 type="text"
@@ -176,8 +176,8 @@ export function AiPromptHub({ currentUser, onOpenManualModal }: AiPromptHubProps
             </div>
           </form>
 
-          {/* 인기 여행지 칩 */}
-          <div className="flex items-center gap-2 flex-wrap">
+          {/* 인기 여행지 칩 (모바일 1행 가로 스크롤 유지) */}
+          <div className="flex items-center gap-2 flex-nowrap overflow-x-auto no-scrollbar pb-0.5">
             {QUICK_DESTINATIONS.map((city) => {
               const isSelected = destination.trim() === city
               return (
@@ -185,7 +185,7 @@ export function AiPromptHub({ currentUser, onOpenManualModal }: AiPromptHubProps
                   key={city}
                   type="button"
                   onClick={() => setDestination(isSelected ? "" : city)}
-                  className={`px-3.5 py-1.5 rounded-xl text-sm font-bold transition cursor-pointer ${
+                  className={`shrink-0 whitespace-nowrap px-3.5 py-1.5 rounded-xl text-sm font-bold transition cursor-pointer ${
                     isSelected
                       ? "bg-[#1A9E7A] text-white shadow-xs"
                       : "bg-[#F7F7F2] hover:bg-[#EDFAF4] text-[#52525B] hover:text-[#1A9E7A]"
@@ -202,33 +202,23 @@ export function AiPromptHub({ currentUser, onOpenManualModal }: AiPromptHubProps
             [하단 영역] AI 일정 추천 (실제 Gemini + Places 연동 전까지 준비 중 안내)
            ================================================================= */}
         <div className="rounded-b-3xl border-t border-[#E2E2DA]/80 bg-[#FAFAF7]/90 px-5 sm:px-6 py-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#F0F0EA] text-[#8A8A93]">
-                <PenLine className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-extrabold text-[#71717A]">
-                    AI 일정 추천
-                  </span>
-                  <span className="rounded-full bg-[#ECECE6] px-2 py-0.5 text-[11px] font-bold text-[#6B6B72] whitespace-nowrap">
-                    준비 중
-                  </span>
-                </div>
-                <p className="text-xs font-medium text-[#8A8A93] mt-0.5">
-                  실제 지도 좌표와 연동되는 AI 동선 추천을 준비하고 있어요.
-                </p>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#F0F0EA] text-[#8A8A93]">
+              <PenLine className="size-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-extrabold text-[#71717A]">
+                  AI 일정 추천
+                </span>
+                <span className="rounded-full bg-[#ECECE6] px-2 py-0.5 text-[11px] font-bold text-[#6B6B72] whitespace-nowrap">
+                  준비 중
+                </span>
               </div>
+              <p className="text-xs font-medium text-[#8A8A93] mt-0.5 truncate">
+                실제 지도 좌표와 연동되는 AI 동선 추천을 준비하고 있어요.
+              </p>
             </div>
-
-            <button
-              type="button"
-              disabled
-              className="shrink-0 whitespace-nowrap rounded-xl border border-[#E2E2DA] bg-[#F4F4F0] px-3.5 py-2 text-xs font-bold text-[#9CA3AF] cursor-not-allowed"
-            >
-              준비 중
-            </button>
           </div>
         </div>
       </div>

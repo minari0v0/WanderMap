@@ -357,6 +357,7 @@ export function WorkspaceSidebar({
   }
 
   const isFloating = variant === "floating"
+  const effectiveCollapsed = isCollapsed && !isMobileOpen
 
   const sidebarInner = (
     <aside
@@ -364,12 +365,12 @@ export function WorkspaceSidebar({
         isFloating
           ? "rounded-3xl border border-[#E2E2DA]/90 bg-white/90 backdrop-blur-xl shadow-[0_12px_40px_rgb(0,0,0,0.06)]"
           : "border-r border-[#E2E2DA] bg-[#FBFBF9] shadow-xs"
-      } ${isCollapsed ? "w-[74px]" : "w-80"}`}
+      } ${effectiveCollapsed ? "w-[74px]" : "w-80"}`}
     >
       {/* 1. 상단: 로고 & 새 여행 / 코드 합류 버튼
           (접힘 시 w-[74px] 고정 레일 기준 정렬, 펼침 시 w-80 고정으로 아이콘 좌우 튐 현상 원천 차단) */}
       <div className="border-b border-[#E2E2DA]/70 pt-4 pb-4">
-        {isCollapsed ? (
+        {effectiveCollapsed ? (
           <div className="w-[74px] flex flex-col items-center shrink-0">
             <div className="flex h-10 items-center justify-center">
               <Tooltip content="사이드바 열기" side="right">
@@ -413,16 +414,18 @@ export function WorkspaceSidebar({
                 </span>
               </div>
 
-              <Tooltip content="접기" side="right">
-                <button
-                  type="button"
-                  onClick={() => toggleCollapse(true)}
-                  className="flex size-8 items-center justify-center rounded-xl hover:bg-slate-200/60 text-[#6B6B72] hover:text-[#18181B] transition cursor-pointer shrink-0"
-                  aria-label="접기"
-                >
-                  <PanelLeftClose className="size-4.5" />
-                </button>
-              </Tooltip>
+              <div className="hidden lg:block">
+                <Tooltip content="접기" side="right">
+                  <button
+                    type="button"
+                    onClick={() => toggleCollapse(true)}
+                    className="flex size-8 items-center justify-center rounded-xl hover:bg-slate-200/60 text-[#6B6B72] hover:text-[#18181B] transition cursor-pointer shrink-0"
+                    aria-label="접기"
+                  >
+                    <PanelLeftClose className="size-4.5" />
+                  </button>
+                </Tooltip>
+              </div>
             </div>
 
             {/* 큼직하고 직관적인 액션 버튼 */}
@@ -452,12 +455,12 @@ export function WorkspaceSidebar({
       {/* 2. 중앙: 내 여행 목록 */}
       <div
         className={`flex-1 overflow-y-auto overflow-x-hidden custom-scrollbar ${
-          isCollapsed
+          effectiveCollapsed
             ? "w-[74px] py-2.5 space-y-2.5 flex flex-col items-center shrink-0"
             : "w-80 p-4 space-y-3 shrink-0"
         }`}
       >
-        {!isCollapsed && (
+        {!effectiveCollapsed && (
           <div className="flex items-center justify-between px-1 pb-1">
             <span className="text-xs font-extrabold text-[#52525B]">
               내 여행 ({trips.length})
@@ -467,12 +470,12 @@ export function WorkspaceSidebar({
 
         {isLoading ? (
           <div className="py-10 text-center text-sm text-[#8A8A93]">
-            {isCollapsed ? "..." : "불러오는 중..."}
+            {effectiveCollapsed ? "..." : "불러오는 중..."}
           </div>
         ) : trips.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[#E2E2DA] bg-white/60 p-6 text-center space-y-2">
             <Plane className="size-6 text-[#C8C8C0] mx-auto" />
-            {!isCollapsed && (
+            {!effectiveCollapsed && (
               <p className="text-sm font-semibold text-[#8A8A93]">아직 등록된 여행이 없어요</p>
             )}
           </div>
@@ -484,7 +487,7 @@ export function WorkspaceSidebar({
             const durationLabel = getDurationLabel(trip.startDate, trip.endDate)
             const cleanTitle = formatCleanTripTitle(trip.title, trip.destination)
 
-            if (isCollapsed) {
+            if (effectiveCollapsed) {
               return (
                 <Tooltip
                   key={trip.id}
@@ -581,7 +584,7 @@ export function WorkspaceSidebar({
       {/* 3. 하단 고정: 프로필 & 설정/로그아웃 */}
       <div className="border-t border-[#E2E2DA]/80 bg-white/80">
         {user ? (
-          isCollapsed ? (
+          effectiveCollapsed ? (
             <div className="w-[74px] py-3 flex flex-col items-center gap-2 shrink-0">
               <Tooltip content={`${user.nickname} (내 여권)`} side="right">
                 <button
@@ -668,12 +671,12 @@ export function WorkspaceSidebar({
             </div>
           )
         ) : (
-          <div className={isCollapsed ? "w-[74px] p-3 shrink-0" : "w-80 p-4 shrink-0"}>
+          <div className={effectiveCollapsed ? "w-[74px] p-3 shrink-0" : "w-80 p-4 shrink-0"}>
             <button
               onClick={() => router.push("/login")}
               className="w-full rounded-xl bg-slate-900 py-3 text-sm font-bold text-white hover:bg-slate-800 transition"
             >
-              {isCollapsed ? <UserIcon className="size-4.5 mx-auto" /> : "로그인하기"}
+              {effectiveCollapsed ? <UserIcon className="size-4.5 mx-auto" /> : "로그인하기"}
             </button>
           </div>
         )}
