@@ -324,6 +324,18 @@ export const tripService = {
     return response.data
   },
 
+  getTripRevision: async (tripId: number): Promise<{ rev: number }> => {
+    const response = await apiClient.get<{ rev: number }>(`/api/trips/${tripId}/revision`)
+    return response.data
+  },
+
+  getSharedTripRevision: async (inviteCode: string): Promise<{ rev: number }> => {
+    const response = await apiClient.get<{ rev: number }>(
+      `/api/trips/shared/${encodeURIComponent(inviteCode)}/revision`
+    )
+    return response.data
+  },
+
   getMyTrips: async (userId: number): Promise<TripResponse[]> => {
     const response = await apiClient.get<TripResponse[]>("/api/trips/my", {
       params: { userId },

@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.*;
 public class TripController {
 
     private final TripService tripService;
+    private final TripAccessGuard tripAccessGuard;
+    private final TripRevisionService tripRevisionService;
 
     @PostMapping
     public ResponseEntity<TripResponse> createTrip(@RequestBody TripCreateRequest request) {
@@ -43,6 +45,17 @@ public class TripController {
     @GetMapping("/shared/{inviteCode}")
     public ResponseEntity<SharedTripResponse> getSharedTrip(@PathVariable String inviteCode) {
         return ResponseEntity.ok(tripService.getSharedTrip(inviteCode));
+    }
+
+    @GetMapping("/{tripId}/revision")
+    public ResponseEntity<java.util.Map<String, Long>> getTripRevision(@PathVariable Long tripId) {
+        tripAccessGuard.requireMember(tripId, SecurityUtils.getCurrentUserId());
+        return ResponseEntity.ok(java.util.Map.of("rev", tripRevisionService.getRevision(tripId)));
+    }
+
+    @GetMapping("/shared/{inviteCode}/revision")
+    public ResponseEntity<java.util.Map<String, Long>> getSharedTripRevision(@PathVariable String inviteCode) {
+        return ResponseEntity.ok(java.util.Map.of("rev", tripRevisionService.getRevisionByInviteCode(inviteCode)));
     }
 
     @GetMapping("/my")

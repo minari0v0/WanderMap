@@ -18,6 +18,7 @@ import {
   MOBILE_SNAP_HALF,
 } from "@/components/trip-detail/mobile-schedule-sheet"
 import { openMobileSidebar } from "@/components/layout/workspace-sidebar"
+import { useTripRevisionSync } from "@/hooks/use-trip-revision-sync"
 import {
   tripService,
   type TripResponse,
@@ -348,6 +349,76 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
   const isNonMemberLoggedIn = Boolean(currentUser && !isMember && !readOnly)
   const isGuest = readOnly || !currentUser || !isMember
 
+  // 5초마다 여행 방 변경 번호(rev) 확인 후 조용히 동기화 (깜빡임·토스트 없음, 편집 중엔 보류)
+  const { refreshKnownRevision } = useTripRevisionSync({
+    enabled: Boolean(trip && !loading && !error),
+    tripId: trip?.id,
+    inviteCode: trip?.inviteCode,
+    isGuest,
+    isPaused: isAddPlaceModalOpen || isDetailViewOpen,
+    onSync: async () => {
+      if (!trip) return
+      if (isGuest) {
+        if (!trip.inviteCode) return
+        const shared = await tripService.getSharedTrip(trip.inviteCode)
+        setTrip((prev) =>
+          prev
+            ? {
+                ...prev,
+                title: shared.trip.title,
+                destination: shared.trip.destination,
+                startDate: shared.trip.startDate,
+                endDate: shared.trip.endDate,
+                status: shared.trip.status,
+              }
+            : prev
+        )
+        setItinerary({
+          tripId: shared.itinerary.tripId,
+          totalDays: shared.itinerary.totalDays,
+          memberCount: shared.trip.memberCount,
+          days: shared.itinerary.days.map((d) => ({
+            id: d.dayNumber,
+            dayNumber: d.dayNumber,
+            date: d.date,
+            memo: "",
+            places: d.places.map((p) => ({
+              id: p.id,
+              placeId: null,
+              dayNumber: p.dayNumber,
+              visitOrder: p.visitOrder,
+              name: p.name,
+              category: p.category,
+              address: p.address,
+              latitude: p.latitude ?? null,
+              longitude: p.longitude ?? null,
+              expectedVisitTime: p.expectedVisitTime,
+              durationMinutes: 60,
+              travelMinutesFromPrev: 0,
+              memo: "",
+              rating: null,
+              review: "",
+              photos: [],
+              status: p.status,
+              votesUp: p.votesUp,
+              votesDown: p.votesDown,
+              myVote: null,
+              voters: [],
+            })),
+          })),
+        })
+        return
+      }
+      const [latestItinerary, latestExpenses] = await Promise.all([
+        tripService.getItinerary(trip.id),
+        tripService.getExpenses(trip.id),
+      ])
+      setItinerary(latestItinerary)
+      setExpenseSummary(latestExpenses)
+      refreshSettlement(trip.id)
+    },
+  })
+
   function requireLoginToast() {
     if (isNonMemberLoggedIn) {
       showToast("이 여행에 참여한 멤버만 편집할 수 있습니다. 상단의 '참여하기'를 눌러 주세요.", "warning")
@@ -586,6 +657,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
       const updated = await tripService.updateExpense(trip.id, expenseId, payload)
       setExpenseSummary(updated)
       refreshSettlement(trip.id)
+      void refreshKnownRevision()
     } catch (err) {
       setExpenseSummary(previousSummary)
       throw err
@@ -601,6 +673,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
       const updated = await tripService.deleteExpense(trip.id, expenseId)
       setExpenseSummary(updated)
       refreshSettlement(trip.id)
+      void refreshKnownRevision()
       showToast("지출 항목이 삭제되었습니다.", "info")
     } catch (err: any) {
       showToast(
@@ -794,6 +867,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
           setActiveId(String(target.id))
         }
         showToast(`Day ${targetDayNumber}에 '${data.name}' 장소가 추가되었습니다.`, "success")
+        void refreshKnownRevision()
         return
       } catch (err: any) {
         showToast(err.response?.data?.message || "장소 추가에 실패했습니다.", "error")
@@ -838,6 +912,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
           currentUser.id
         )
         setItinerary(updated)
+        void refreshKnownRevision()
         showToast(
           payload.expectedVisitTime
             ? "일정 시간이 변경되어 시간순으로 자동 정렬되었습니다."
@@ -888,6 +963,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
         .then((exp) => setExpenseSummary(exp))
         .catch(() => { })
       showToast(`Day ${targetDayNumber}로 이동했습니다.`, "success")
+      void refreshKnownRevision()
     } catch {
       showToast("일차 이동에 실패했습니다.", "error")
     }
@@ -925,6 +1001,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
               .catch(() => { })
           }
           showToast("장소가 삭제되었습니다.", "success")
+          void refreshKnownRevision()
         } catch {
           showToast("장소 삭제에 실패했습니다.", "error")
         }

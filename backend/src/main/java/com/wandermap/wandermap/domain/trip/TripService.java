@@ -44,6 +44,7 @@ public class TripService {
     private final PlaceVoteRepository placeVoteRepository;
     private final TripExpenseRepository tripExpenseRepository;
     private final UserTravelPreferenceService userTravelPreferenceService;
+    private final TripRevisionService tripRevisionService;
 
     @Transactional
     public TripResponse createTrip(TripCreateRequest request) {
@@ -89,6 +90,7 @@ public class TripService {
             tripMemberRepository.save(newMember);
         }
         tripInviteCacheStore.cache(trip.getInviteCode(), trip.getId());
+        tripRevisionService.bump(trip.getId());
 
         return toTripResponseWithPreferences(trip, tripMemberRepository.findByTrip(trip));
     }
@@ -198,6 +200,7 @@ public class TripService {
         }
 
         trip.updateDetails(title, destination, startDate, endDate);
+        tripRevisionService.bump(trip.getId());
         return toTripResponseWithPreferences(trip, tripMemberRepository.findByTripOrderByJoinedAtAsc(trip));
     }
 
@@ -214,6 +217,7 @@ public class TripService {
             throw new IllegalArgumentException("지원하지 않는 여행 상태입니다: " + statusValue);
         }
         trip.updateStatus(nextStatus);
+        tripRevisionService.bump(trip.getId());
         return toTripResponseWithPreferences(trip, tripMemberRepository.findByTripOrderByJoinedAtAsc(trip));
     }
 
@@ -253,6 +257,7 @@ public class TripService {
 
         deleteMemberVotesInTrip(trip.getId(), userId);
         tripMemberRepository.delete(me);
+        tripRevisionService.bump(trip.getId());
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("left", true);
@@ -271,6 +276,7 @@ public class TripService {
 
         deleteMemberVotesInTrip(trip.getId(), targetUserId);
         tripMemberRepository.delete(target);
+        tripRevisionService.bump(trip.getId());
 
         return toTripResponseWithPreferences(trip, tripMemberRepository.findByTripOrderByJoinedAtAsc(trip));
     }

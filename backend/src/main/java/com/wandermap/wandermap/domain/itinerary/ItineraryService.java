@@ -7,6 +7,7 @@ import com.wandermap.wandermap.domain.trip.SharedTripResponse;
 import com.wandermap.wandermap.domain.trip.Trip;
 import com.wandermap.wandermap.domain.trip.TripAccessGuard;
 import com.wandermap.wandermap.domain.trip.TripMemberRepository;
+import com.wandermap.wandermap.domain.trip.TripRevisionService;
 import com.wandermap.wandermap.global.exception.NotFoundException;
 import com.wandermap.wandermap.global.exception.UnauthorizedException;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +35,7 @@ public class ItineraryService {
     private final ItineraryPlaceRepository itineraryPlaceRepository;
     private final PlaceVoteRepository placeVoteRepository;
     private final TripExpenseRepository tripExpenseRepository;
+    private final TripRevisionService tripRevisionService;
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
 
@@ -210,6 +212,7 @@ public class ItineraryService {
                 .orElseThrow(() -> new NotFoundException("존재하지 않는 일자입니다: Day " + dayNumber));
 
         targetDay.updateMemo(memo != null ? memo : "");
+        tripRevisionService.bump(trip.getId());
         return buildItineraryResponse(trip, days, userId);
     }
 
@@ -242,6 +245,7 @@ public class ItineraryService {
         sortAndReindexDayPlaces(oldDayId);
         sortAndReindexDayPlaces(targetDay.getId());
         tripExpenseRepository.updateDayNumberByItineraryPlaceId(itineraryPlaceId, targetDayNumber);
+        tripRevisionService.bump(trip.getId());
 
         return buildItineraryResponse(trip, days, userId);
     }
@@ -294,6 +298,7 @@ public class ItineraryService {
                 .build();
         placeVoteRepository.save(initialVote);
         recalculatePlaceStatus(trip, saved);
+        tripRevisionService.bump(trip.getId());
 
         return buildItineraryResponse(trip, days, user.getId());
     }
@@ -326,6 +331,7 @@ public class ItineraryService {
         for (ItineraryDay day : days) {
             sortAndReindexDayPlaces(day.getId());
         }
+        tripRevisionService.bump(trip.getId());
 
         return buildItineraryResponse(trip, days, userId);
     }
@@ -357,6 +363,7 @@ public class ItineraryService {
         }
 
         List<ItineraryDay> days = ensureItineraryDays(trip);
+        tripRevisionService.bump(trip.getId());
         return buildItineraryResponse(trip, days, userId);
     }
 
@@ -374,6 +381,7 @@ public class ItineraryService {
         sortAndReindexDayPlaces(dayId);
 
         List<ItineraryDay> days = ensureItineraryDays(trip);
+        tripRevisionService.bump(trip.getId());
         return buildItineraryResponse(trip, days, userId);
     }
 
@@ -410,6 +418,7 @@ public class ItineraryService {
         for (ItineraryPlace leftover : byId.values()) {
             leftover.updateVisitOrder(order++);
         }
+        tripRevisionService.bump(trip.getId());
 
         return buildItineraryResponse(trip, days, userId);
     }
@@ -452,6 +461,7 @@ public class ItineraryService {
         int requiredVotes = memberCount <= 1 ? 1 : (int) Math.ceil(memberCount * (2.0 / 3.0));
         String status = votesUp >= requiredVotes ? "CONFIRMED" : "VOTING";
         item.updateStatus(status);
+        tripRevisionService.bump(tripId);
 
         return new PlaceVoteResponse(
                 itineraryPlaceId,

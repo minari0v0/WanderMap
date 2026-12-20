@@ -8,6 +8,7 @@ import com.wandermap.wandermap.domain.trip.Trip;
 import com.wandermap.wandermap.domain.trip.TripAccessGuard;
 import com.wandermap.wandermap.domain.trip.TripMember;
 import com.wandermap.wandermap.domain.trip.TripMemberRepository;
+import com.wandermap.wandermap.domain.trip.TripRevisionService;
 import com.wandermap.wandermap.global.exception.NotFoundException;
 import com.wandermap.wandermap.global.exception.UnauthorizedException;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +37,7 @@ public class ExpenseService {
     private final TripMemberRepository tripMemberRepository;
     private final ItineraryPlaceRepository itineraryPlaceRepository;
     private final UserRepository userRepository;
+    private final TripRevisionService tripRevisionService;
 
     public TripExpenseSummaryResponse getTripExpenses(Long tripId, Long userId) {
         Trip trip = tripAccessGuard.requireMember(tripId, userId);
@@ -93,6 +95,7 @@ public class ExpenseService {
                 .build();
 
         tripExpenseRepository.saveAndFlush(expense);
+        tripRevisionService.bump(tripId);
         return buildSummaryResponse(trip, tripExpenseRepository.findByTripIdOrderByDayNumberAscCreatedAtAsc(tripId));
     }
 
@@ -159,6 +162,7 @@ public class ExpenseService {
         }
 
         tripExpenseRepository.flush();
+        tripRevisionService.bump(tripId);
         return buildSummaryResponse(trip, tripExpenseRepository.findByTripIdOrderByDayNumberAscCreatedAtAsc(tripId));
     }
 
@@ -175,6 +179,7 @@ public class ExpenseService {
 
         tripExpenseRepository.delete(expense);
         tripExpenseRepository.flush();
+        tripRevisionService.bump(tripId);
         return buildSummaryResponse(trip, tripExpenseRepository.findByTripIdOrderByDayNumberAscCreatedAtAsc(tripId));
     }
 
