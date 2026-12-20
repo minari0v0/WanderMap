@@ -38,11 +38,14 @@ export interface TripRecordViewProps {
   expenseSummary: TripExpenseSummaryResponse | null
   settlement: TripSettlementResponse | null
   diaryMemo: string
+  diaryFont?: string | null
+  defaultUserFont?: string | null
   diaryUpdatedAt?: string | null
   onUpdateExpense: (expenseId: number, payload: UpdateExpensePayload) => Promise<void>
   onDeleteExpense: (expenseId: number) => Promise<void>
   onSaveDiary: (payload: {
     diaryMemo: string
+    font?: "batang" | "maru" | "dodum"
     baseUpdatedAt?: string | null
     force?: boolean
   }) => Promise<{ diaryMemo?: string | null; diaryUpdatedAt?: string | null }>
@@ -103,6 +106,8 @@ export function TripRecordView({
   expenseSummary,
   settlement,
   diaryMemo,
+  diaryFont,
+  defaultUserFont,
   diaryUpdatedAt,
   onUpdateExpense,
   onDeleteExpense,
@@ -563,6 +568,8 @@ export function TripRecordView({
             destination={destination}
             dateRangeLabel={dateRangeLabel}
             diaryMemo={diaryMemo}
+            diaryFont={diaryFont}
+            defaultUserFont={defaultUserFont}
             diaryUpdatedAt={diaryUpdatedAt}
             itinerary={itinerary}
             expenseSummary={expenseSummary}

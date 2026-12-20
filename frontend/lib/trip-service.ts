@@ -66,6 +66,7 @@ export interface TripResponse {
   endDate: string
   status: string
   diaryMemo?: string | null
+  diaryFont?: string | null
   diaryUpdatedAt?: string | null
   createdById: number | null
   createdByName: string
@@ -553,7 +554,12 @@ export const tripService = {
 
   updateTripDiary: async (
     tripId: number,
-    payload: { diaryMemo: string; baseUpdatedAt?: string | null; force?: boolean }
+    payload: {
+      diaryMemo: string
+      font?: "batang" | "maru" | "dodum"
+      baseUpdatedAt?: string | null
+      force?: boolean
+    }
   ): Promise<TripResponse> => {
     const response = await apiClient.patch<TripResponse>(`/api/trips/${tripId}/diary`, payload)
     return response.data

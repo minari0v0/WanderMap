@@ -59,6 +59,9 @@ public class User {
     @Column(name = "oauth_id")
     private String oauthId;
 
+    @Column(name = "record_font", nullable = false, length = 10)
+    private String recordFont = "batang";
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
@@ -73,6 +76,7 @@ public class User {
         this.emailVerified = emailVerified != null ? emailVerified : false;
         this.provider = (provider != null) ? provider : "LOCAL";
         this.oauthId = oauthId;
+        this.recordFont = "batang";
     }
 
     public void updateProfile(String nickname, String profileImage, String bio) {
@@ -93,5 +97,11 @@ public class User {
 
     public void verifyEmail() {
         this.emailVerified = true;
+    }
+
+    public void updateRecordFont(String recordFont) {
+        if (recordFont != null && !recordFont.isBlank()) {
+            this.recordFont = recordFont;
+        }
     }
 }

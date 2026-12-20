@@ -11,6 +11,7 @@ export interface UserResponse {
   hasPassword?: boolean
   provider: string
   linkedProviders?: string[]
+  recordFont?: "batang" | "maru" | "dodum" | string
   createdAt: string
 }
 
@@ -230,6 +231,12 @@ export const authService = {
 
   updateProfile: async (payload: ProfileUpdatePayload): Promise<UserResponse> => {
     const response = await apiClient.put<UserResponse>("/api/auth/profile", payload)
+    authService.setSession(response.data)
+    return response.data
+  },
+
+  updateSettings: async (payload: { recordFont: "batang" | "maru" | "dodum" }): Promise<UserResponse> => {
+    const response = await apiClient.patch<UserResponse>("/api/users/me/settings", payload)
     authService.setSession(response.data)
     return response.data
   },

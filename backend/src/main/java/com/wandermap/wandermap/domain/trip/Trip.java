@@ -45,6 +45,9 @@ public class Trip {
     @Column(name = "diary_memo", columnDefinition = "TEXT")
     private String diaryMemo;
 
+    @Column(name = "diary_font", length = 10)
+    private String diaryFont;
+
     @Column(name = "diary_updated_at")
     private LocalDateTime diaryUpdatedAt;
 
@@ -95,7 +98,14 @@ public class Trip {
     }
 
     public void updateDiaryMemo(String diaryMemo) {
+        updateDiaryMemo(diaryMemo, null);
+    }
+
+    public void updateDiaryMemo(String diaryMemo, String diaryFont) {
         this.diaryMemo = diaryMemo;
+        if (diaryFont != null && !diaryFont.isBlank()) {
+            this.diaryFont = diaryFont;
+        }
         this.diaryUpdatedAt = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
     }
 }

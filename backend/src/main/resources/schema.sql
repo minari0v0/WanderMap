@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS users (
     email_verified BOOLEAN      DEFAULT FALSE NOT NULL,
     provider       VARCHAR(20)  DEFAULT 'LOCAL', -- 최초 가입 제공자 (LOCAL | KAKAO | NAVER | GOOGLE)
     oauth_id       VARCHAR(255),
+    record_font    VARCHAR(10)  DEFAULT 'batang' NOT NULL,
     created_at     TIMESTAMP    DEFAULT NOW()
 );
 
@@ -43,6 +44,7 @@ CREATE TABLE IF NOT EXISTS trips (
     end_date     DATE         NOT NULL,
     status           VARCHAR(20)  DEFAULT 'PLANNING',
     diary_memo       TEXT,
+    diary_font       VARCHAR(10),
     diary_updated_at TIMESTAMP,
     created_by       BIGINT       REFERENCES users(id) ON DELETE CASCADE,
     created_at       TIMESTAMP    DEFAULT NOW()

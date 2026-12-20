@@ -20,6 +20,7 @@ public class TripResponse {
     private final LocalDate endDate;
     private final String status;
     private final String diaryMemo;
+    private final String diaryFont;
     private final LocalDateTime diaryUpdatedAt;
     private final Long createdById;
     private final String createdByName;
@@ -38,7 +39,7 @@ public class TripResponse {
     @Builder
     public TripResponse(Long id, String inviteCode, String title, String destination,
                         LocalDate startDate, LocalDate endDate, String status,
-                        String diaryMemo, LocalDateTime diaryUpdatedAt,
+                        String diaryMemo, String diaryFont, LocalDateTime diaryUpdatedAt,
                         Long createdById, String createdByName, List<MemberDto> members) {
         this.id = id;
         this.inviteCode = inviteCode;
@@ -48,6 +49,7 @@ public class TripResponse {
         this.endDate = endDate;
         this.status = status;
         this.diaryMemo = diaryMemo;
+        this.diaryFont = diaryFont;
         this.diaryUpdatedAt = diaryUpdatedAt;
         this.createdById = createdById;
         this.createdByName = createdByName;
@@ -102,6 +104,7 @@ public class TripResponse {
                 .endDate(trip.getEndDate())
                 .status(trip.getStatus().name())
                 .diaryMemo(trip.getDiaryMemo())
+                .diaryFont(trip.getDiaryFont())
                 .diaryUpdatedAt(trip.getDiaryUpdatedAt())
                 .createdById(trip.getCreatedBy() != null ? trip.getCreatedBy().getId() : null)
                 .createdByName(trip.getCreatedBy() != null ? trip.getCreatedBy().getNickname() : "여행가")

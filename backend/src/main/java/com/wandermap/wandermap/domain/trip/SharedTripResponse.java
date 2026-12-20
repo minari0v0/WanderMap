@@ -24,6 +24,7 @@ public class SharedTripResponse {
         private final LocalDate startDate;
         private final LocalDate endDate;
         private final String status;
+        private final String diaryFont;
         private final String ownerNickname;
         private final String ownerProfileImage;
         private final int memberCount;

@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useCallback, useState } from "react"
+import React, { useCallback, useEffect, useRef, useState } from "react"
 import {
   AlertTriangle,
   BookOpenText,
@@ -23,6 +23,13 @@ import {
   markdownToLiveBlocks,
   type LiveMarkdownHeading,
 } from "@/components/ui/live-markdown-editor"
+import {
+  RECORD_FONT_OPTIONS,
+  RecordText,
+  getRecordFontLabel,
+  normalizeRecordFont,
+  type RecordFontId,
+} from "@/components/ui/record-text"
 
 export type DiaryHeading = LiveMarkdownHeading
 
@@ -32,11 +39,14 @@ export interface TripDiaryEditorProps {
   destination: string
   dateRangeLabel: string
   diaryMemo: string
+  diaryFont?: string | null
+  defaultUserFont?: string | null
   diaryUpdatedAt?: string | null
   itinerary: TripItineraryResponse | null
   expenseSummary?: TripExpenseSummaryResponse | null
   onSave: (payload: {
     diaryMemo: string
+    font?: RecordFontId
     baseUpdatedAt?: string | null
     force?: boolean
   }) => Promise<{ diaryMemo?: string | null; diaryUpdatedAt?: string | null }>
@@ -96,16 +106,45 @@ export function TripDiaryEditor({
   destination,
   dateRangeLabel,
   diaryMemo,
+  diaryFont,
+  defaultUserFont,
   diaryUpdatedAt,
   itinerary,
   onSave,
   onHeadingsChange,
 }: TripDiaryEditorProps) {
   const [draft, setDraft] = useState(diaryMemo)
+  const [selectedFont, setSelectedFont] = useState<RecordFontId>(() =>
+    normalizeRecordFont(diaryFont ?? defaultUserFont)
+  )
+  const selectedFontRef = useRef<RecordFontId>(selectedFont)
+  const [isFontPopoverOpen, setIsFontPopoverOpen] = useState(false)
+  const fontPopoverRef = useRef<HTMLDivElement | null>(null)
   const [hasStartedWriting, setHasStartedWriting] = useState(
     () => Boolean(diaryMemo.trim())
   )
   const [externalSyncKey, setExternalSyncKey] = useState(0)
+
+  useEffect(() => {
+    selectedFontRef.current = selectedFont
+  }, [selectedFont])
+
+  useEffect(() => {
+    if (!isFontPopoverOpen) return
+    function handleOutside(e: MouseEvent) {
+      if (fontPopoverRef.current && !fontPopoverRef.current.contains(e.target as Node)) {
+        setIsFontPopoverOpen(false)
+      }
+    }
+    document.addEventListener("mousedown", handleOutside)
+    return () => document.removeEventListener("mousedown", handleOutside)
+  }, [isFontPopoverOpen])
+
+  const handleSaveWithFont = useCallback(
+    (payload: { diaryMemo: string; baseUpdatedAt?: string | null; force?: boolean }) =>
+      onSave({ ...payload, font: selectedFontRef.current }),
+    [onSave]
+  )
 
   // 일정 불러오기 모달 상태 (일차 선택만 간결하게)
   const [isImportModalOpen, setIsImportModalOpen] = useState(false)
@@ -135,7 +174,7 @@ export function TripDiaryEditor({
     draft,
     initialServerContent: diaryMemo,
     initialServerUpdatedAt: diaryUpdatedAt,
-    onSaveRequest: onSave,
+    onSaveRequest: handleSaveWithFont,
     onApplyContent: applyExternalContent,
   })
 
@@ -232,14 +271,76 @@ export function TripDiaryEditor({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={openImportModal}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4E6E2] bg-white px-3.5 py-1.5 text-xs font-bold text-[#1D4B45] hover:border-[#4CA69A] hover:bg-[#EBF5F3]/60 transition cursor-pointer shadow-2xs"
-        >
-          <CalendarPlus className="size-3.5 text-[#3B8E83]" />
-          <span>일정 불러오기</span>
-        </button>
+        <div className="flex items-center gap-2">
+          {/* 글별 기록 폰트 선택 (Aa 팝오버) */}
+          <div ref={fontPopoverRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setIsFontPopoverOpen((prev) => !prev)}
+              aria-haspopup="listbox"
+              aria-expanded={isFontPopoverOpen}
+              title={`기록 폰트: ${getRecordFontLabel(selectedFont)}`}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4E6E2] bg-white px-3 py-1.5 text-xs font-extrabold text-[#1D4B45] hover:border-[#4CA69A] hover:bg-[#EBF5F3]/60 transition cursor-pointer shadow-2xs"
+            >
+              <span className="font-black">Aa</span>
+              <span className="hidden sm:inline font-bold text-[#52605E]">
+                {getRecordFontLabel(selectedFont)}
+              </span>
+            </button>
+
+            {isFontPopoverOpen && (
+              <div
+                role="listbox"
+                aria-label="기록 폰트 선택"
+                className="absolute right-0 top-full mt-1.5 z-30 w-44 rounded-2xl border border-[#DCE6E3] bg-white p-1.5 shadow-lg space-y-0.5"
+              >
+                {RECORD_FONT_OPTIONS.map((opt) => {
+                  const active = selectedFont === opt.id
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      onClick={() => {
+                        setSelectedFont(opt.id)
+                        selectedFontRef.current = opt.id
+                        setIsFontPopoverOpen(false)
+                        void onSave({
+                          diaryMemo: draft,
+                          font: opt.id,
+                          baseUpdatedAt: diaryUpdatedAt,
+                          force: true,
+                        }).catch(() => {
+                          showToast("폰트 변경 저장에 실패했습니다.", "error")
+                        })
+                      }}
+                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm transition cursor-pointer ${
+                        active
+                          ? "bg-[#EDFAF4] text-[#148466]"
+                          : "text-[#18181B] hover:bg-[#F7FAF9]"
+                      }`}
+                    >
+                      <span data-record-font={opt.id} className="font-bold">
+                        {opt.label}
+                      </span>
+                      {active && <Check className="size-3.5 text-[#1A9E7A]" />}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={openImportModal}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4E6E2] bg-white px-3.5 py-1.5 text-xs font-bold text-[#1D4B45] hover:border-[#4CA69A] hover:bg-[#EBF5F3]/60 transition cursor-pointer shadow-2xs"
+          >
+            <CalendarPlus className="size-3.5 text-[#3B8E83]" />
+            <span>일정 불러오기</span>
+          </button>
+        </div>
       </div>
 
       {/* 로컬 임시 초안 복원 배너 */}
@@ -323,13 +424,15 @@ export function TripDiaryEditor({
           </div>
         </section>
       ) : (
-        <LiveMarkdownEditor
-          value={draft}
-          externalSyncKey={externalSyncKey}
-          onChange={setDraft}
-          onHeadingsChange={onHeadingsChange}
-          onSaveShortcut={() => void saveNow()}
-        />
+        <RecordText font={selectedFont} variant="diary">
+          <LiveMarkdownEditor
+            value={draft}
+            externalSyncKey={externalSyncKey}
+            onChange={setDraft}
+            onHeadingsChange={onHeadingsChange}
+            onSaveShortcut={() => void saveNow()}
+          />
+        </RecordText>
       )}
 
       {/* 일정 불러오기 모달 — 일차 그리드 선택만 단정하게 (파스텔 제이드-스카이 톤) */}

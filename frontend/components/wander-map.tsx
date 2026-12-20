@@ -809,6 +809,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
 
   async function handleSaveTripDiary(payload: {
     diaryMemo: string
+    font?: "batang" | "maru" | "dodum"
     baseUpdatedAt?: string | null
     force?: boolean
   }) {
@@ -1590,6 +1591,8 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
               expenseSummary={expenseSummary}
               settlement={settlement}
               diaryMemo={trip.diaryMemo || ""}
+              diaryFont={trip.diaryFont}
+              defaultUserFont={currentUser?.recordFont}
               diaryUpdatedAt={trip.diaryUpdatedAt}
               onUpdateExpense={handleUpdateExpense}
               onDeleteExpense={handleDeleteExpense}

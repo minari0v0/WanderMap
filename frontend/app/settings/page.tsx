@@ -48,6 +48,12 @@ import {
 } from "@/lib/auth-service"
 import { tripService, type TripResponse } from "@/lib/trip-service"
 import { showToast, showConfirm } from "@/components/ui/system-alert"
+import {
+  RECORD_FONT_OPTIONS,
+  RecordText,
+  normalizeRecordFont,
+  type RecordFontId,
+} from "@/components/ui/record-text"
 
 interface SessionDeviceInfo {
   deviceType: "PC" | "TABLET" | "MOBILE"
@@ -340,6 +346,28 @@ export default function SettingsPage() {
       showToast("원더맵 설정이 자동 저장되었습니다.", "success")
       return updated
     })
+  }
+
+  const [savingRecordFont, setSavingRecordFont] = useState(false)
+
+  const handleSelectRecordFont = async (nextFont: RecordFontId) => {
+    if (!user || savingRecordFont) return
+    const prevFont = normalizeRecordFont(user.recordFont)
+    if (prevFont === nextFont) return
+
+    // 낙관적 업데이트
+    setUser((prev) => (prev ? { ...prev, recordFont: nextFont } : prev))
+    setSavingRecordFont(true)
+    try {
+      const updated = await authService.updateSettings({ recordFont: nextFont })
+      setUser(updated)
+      showToast("기본 기록 폰트가 저장되었습니다.", "success")
+    } catch {
+      setUser((prev) => (prev ? { ...prev, recordFont: prevFont } : prev))
+      showToast("기본 기록 폰트 저장에 실패했습니다.", "error")
+    } finally {
+      setSavingRecordFont(false)
+    }
   }
 
   // 프로필 설정 모달 오픈 핸들러 (이메일 미인증 시 차단)
@@ -1478,6 +1506,66 @@ export default function SettingsPage() {
                    ------------------------------------------------------------- */}
                 {activeTab === "general" && (
                   <div className="w-full flex flex-col gap-6 animate-in fade-in duration-150">
+                    {/* 0. 기본 기록 폰트 (여행 기록 초기값 & 일정 메모 표시 폰트) */}
+                    <div className="bg-white rounded-[28px] p-6 lg:p-8 border border-[#E2E2DA] shadow-xs flex flex-col gap-5">
+                      <div className="flex items-center justify-between gap-3 pb-4 border-b border-[#E2E2DA]">
+                        <div className="flex items-center gap-2.5">
+                          <span className="flex size-9 items-center justify-center rounded-xl bg-[#EDFAF4] text-[#148466] text-sm font-black">
+                            Aa
+                          </span>
+                          <div>
+                            <h2 className="text-base sm:text-lg font-extrabold text-[#18181B]">
+                              기본 기록 폰트
+                            </h2>
+                            <p className="text-xs text-[#6B6B72] font-medium mt-0.5">
+                              새 여행 기록의 기본 폰트와 일정 메모를 읽을 때 적용됩니다
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        {RECORD_FONT_OPTIONS.map((opt) => {
+                          const isSelected = normalizeRecordFont(user?.recordFont) === opt.id
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={savingRecordFont}
+                              onClick={() => handleSelectRecordFont(opt.id)}
+                              className={`group text-left rounded-2xl border p-4 transition cursor-pointer flex flex-col gap-2.5 ${
+                                isSelected
+                                  ? "border-[#1A9E7A] bg-[#F3FBF7] ring-1 ring-[#1A9E7A]/40"
+                                  : "border-[#E2E2DA] bg-[#FBFBF9] hover:border-[#1A9E7A]/50 hover:bg-white"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span
+                                  data-record-font={opt.id}
+                                  className="text-base font-bold text-[#18181B]"
+                                >
+                                  {opt.label}
+                                </span>
+                                {isSelected && (
+                                  <CheckCircle2 className="size-4 text-[#1A9E7A] shrink-0" />
+                                )}
+                              </div>
+                              <RecordText
+                                font={opt.id}
+                                variant="diary"
+                                className="text-[#27272A] !text-[14.5px] !leading-relaxed"
+                              >
+                                {opt.sample}
+                              </RecordText>
+                              <span className="text-[11px] font-medium text-[#71717A] mt-auto">
+                                {opt.tagline}
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+
                     {/* 1. 플래너 및 동선 기본 설정 */}
                     <div className="bg-white rounded-[28px] p-6 lg:p-8 border border-[#E2E2DA] shadow-xs flex flex-col">
                       <div className="flex items-center gap-2.5 pb-5 border-b border-[#E2E2DA]">

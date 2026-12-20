@@ -19,6 +19,7 @@ public class UserResponse {
     private boolean hasPassword;
     private String provider;
     private List<String> linkedProviders;
+    private String recordFont;
     private LocalDateTime createdAt;
 
     public static UserResponse from(User user) {
@@ -37,6 +38,7 @@ public class UserResponse {
                 .hasPassword(user.getPassword() != null && !user.getPassword().isBlank())
                 .provider(user.getProvider())
                 .linkedProviders(linkedProviders != null ? linkedProviders : Collections.emptyList())
+                .recordFont(RecordFont.normalizeOrDefault(user.getRecordFont()))
                 .createdAt(user.getCreatedAt())
                 .build();
     }

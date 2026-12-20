@@ -167,3 +167,57 @@
     @apply font-sans;
   }
 }
+
+/* 마루부리 경량 서브셋 (public/fonts/에 woff2 배치 시 자동 로드, 실제 사용 시에만 요청) */
+@font-face {
+  font-family: 'MaruBuri';
+  src: url('/fonts/MaruBuri-Regular.subset.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'MaruBuri';
+  src: url('/fonts/MaruBuri-Bold.subset.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-record-maru: 'MaruBuri';
+}
+
+/* 기록 폰트 분기 (UI는 SUIT 유지, 기록/메모 본문만 적용) */
+[data-record-font='batang'] {
+  font-family: var(--font-record-batang), serif;
+}
+
+[data-record-font='maru'] {
+  font-family: var(--font-record-maru), var(--font-record-batang), serif;
+}
+
+[data-record-font='dodum'] {
+  font-family: var(--font-record-dodum), sans-serif;
+}
+
+/* 고운돋움은 400 단일 굵기이므로 강조는 굵기 대신 에메랄드 색상으로 구분 */
+[data-record-font='dodum'] strong,
+[data-record-font='dodum'] b {
+  font-weight: 400;
+  color: #148466;
+}
+
+.record-diary-body {
+  font-size: 15.5px;
+  line-height: 1.75;
+  word-break: keep-all;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.record-memo-body {
+  word-break: keep-all;
+  font-variant-numeric: tabular-nums;
+}

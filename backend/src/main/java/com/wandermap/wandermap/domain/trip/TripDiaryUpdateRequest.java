@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 public class TripDiaryUpdateRequest {
     private String diaryMemo;
+    private String font;
     private LocalDateTime baseUpdatedAt;
     private boolean force;
 }

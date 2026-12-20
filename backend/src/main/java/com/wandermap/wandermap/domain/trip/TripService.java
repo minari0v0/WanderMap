@@ -1,5 +1,6 @@
 package com.wandermap.wandermap.domain.trip;
 
+import com.wandermap.wandermap.domain.auth.RecordFont;
 import com.wandermap.wandermap.domain.auth.User;
 import com.wandermap.wandermap.domain.auth.UserRepository;
 import com.wandermap.wandermap.domain.expense.TripExpenseRepository;
@@ -120,7 +121,12 @@ public class TripService {
             }
         }
 
-        trip.updateDiaryMemo(diaryMemo);
+        String validatedFont = null;
+        if (request != null && request.getFont() != null && !request.getFont().isBlank()) {
+            validatedFont = RecordFont.parseOrThrow(request.getFont()).getCode();
+        }
+
+        trip.updateDiaryMemo(diaryMemo, validatedFont);
         return toTripResponseWithPreferences(trip, tripMemberRepository.findByTrip(trip));
     }
 
@@ -353,6 +359,7 @@ public class TripService {
                 .startDate(trip.getStartDate())
                 .endDate(trip.getEndDate())
                 .status(trip.getStatus().name())
+                .diaryFont(trip.getDiaryFont())
                 .ownerNickname(trip.getCreatedBy() != null ? trip.getCreatedBy().getNickname() : "여행가")
                 .ownerProfileImage(trip.getCreatedBy() != null ? trip.getCreatedBy().getProfileImage() : null)
                 .memberCount(memberCount)

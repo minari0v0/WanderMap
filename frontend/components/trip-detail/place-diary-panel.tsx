@@ -22,7 +22,9 @@ import type { UpdatePlaceDiaryPayload } from "@/lib/trip-service"
 import { TimePicker } from "@/components/ui/time-picker"
 import { UserAvatar } from "@/components/ui/user-avatar"
 import { GuestLockNotice } from "@/components/trip-detail/guest-lock-notice"
+import { authService, type UserResponse } from "@/lib/auth-service"
 import { LiveMarkdownEditor } from "@/components/ui/live-markdown-editor"
+import { RecordText, normalizeRecordFont, type RecordFontId } from "@/components/ui/record-text"
 import { showToast } from "@/components/ui/system-alert"
 
 export interface PlaceDiaryPanelProps {
@@ -95,6 +97,19 @@ export function PlaceDiaryPanel({
   const [copiedAddress, setCopiedAddress] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [isVoterPopoverOpen, setIsVoterPopoverOpen] = useState(false)
+  const [viewerRecordFont, setViewerRecordFont] = useState<RecordFontId>(() =>
+    normalizeRecordFont(authService.getSession()?.recordFont)
+  )
+
+  useEffect(() => {
+    function handleUserUpdated(e: Event) {
+      const ce = e as CustomEvent<UserResponse | null | undefined>
+      const user = ce.detail !== undefined ? ce.detail : authService.getSession()
+      setViewerRecordFont(normalizeRecordFont(user?.recordFont))
+    }
+    window.addEventListener("wandermap:user-updated", handleUserUpdated)
+    return () => window.removeEventListener("wandermap:user-updated", handleUserUpdated)
+  }, [])
 
   const voterPopoverRef = useRef<HTMLDivElement | null>(null)
 
@@ -621,15 +636,17 @@ export function PlaceDiaryPanel({
                   }
                 }}
               >
-                <LiveMarkdownEditor
-                  value={isEditing ? draftMemo : combinedViewContent}
-                  externalSyncKey={syncKey}
-                  readOnly={!isEditing || readOnly}
-                  onChange={setDraftMemo}
-                  onSaveShortcut={() => void handleSave()}
-                  minHeightClass="min-h-[280px]"
-                  placeholder="이 장소의 메모, 사진, 링크를 마크다운으로 남겨 보세요"
-                />
+                <RecordText font={viewerRecordFont} variant="memo">
+                  <LiveMarkdownEditor
+                    value={isEditing ? draftMemo : combinedViewContent}
+                    externalSyncKey={syncKey}
+                    readOnly={!isEditing || readOnly}
+                    onChange={setDraftMemo}
+                    onSaveShortcut={() => void handleSave()}
+                    minHeightClass="min-h-[280px]"
+                    placeholder="이 장소의 메모, 사진, 링크를 마크다운으로 남겨 보세요"
+                  />
+                </RecordText>
               </div>
             )}
           </div>
