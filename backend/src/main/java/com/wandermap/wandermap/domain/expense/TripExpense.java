@@ -46,7 +46,7 @@ public class TripExpense {
     private String currency;
 
     @Column(name = "payer_type", nullable = false, length = 20)
-    private String payerType; // UNSPECIFIED | SHARED | MEMBER
+    private String payerType; // SHARED | MEMBER (기존 UNSPECIFIED 데이터 호환)
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "payer_user_id")
@@ -92,7 +92,7 @@ public class TripExpense {
         this.title = title;
         this.amount = amount;
         this.currency = (currency != null && !currency.isBlank()) ? currency : "KRW";
-        this.payerType = payerType != null ? payerType : "UNSPECIFIED";
+        this.payerType = payerType != null ? payerType : "SHARED";
         this.payerUser = payerUser;
         this.payerName = payerName;
         this.participantUserIds = participantUserIds != null
@@ -114,7 +114,7 @@ public class TripExpense {
     }
 
     public void updatePayer(String payerType, User payerUser, String payerName) {
-        this.payerType = payerType != null ? payerType : "UNSPECIFIED";
+        this.payerType = payerType != null ? payerType : "SHARED";
         this.payerUser = payerUser;
         this.payerName = payerName;
     }

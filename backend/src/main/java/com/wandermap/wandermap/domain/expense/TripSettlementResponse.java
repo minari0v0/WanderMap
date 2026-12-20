@@ -13,7 +13,6 @@ public class TripSettlementResponse {
     private List<CurrencySettlement> byCurrency;
     private Map<String, Long> sharedTotals;
     private Map<String, Long> sharedPerPerson;
-    private int unspecifiedCount;
 
     @Getter
     @Builder

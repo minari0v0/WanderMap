@@ -295,4 +295,28 @@ class ExpenseServiceTest {
         assertThat(res.getDays().get(2).getItems()).hasSize(1);
         assertThat(res.getDays().get(2).getItems().get(0).getDayNumber()).isEqualTo(3);
     }
+
+    @Test
+    void defaultsMissingOrUnspecifiedPayerTypeToShared() {
+        CreateExpenseRequest omitted = new CreateExpenseRequest();
+        omitted.setDayNumber(1);
+        omitted.setTitle("공용 생수");
+        omitted.setAmount(3000L);
+        omitted.setCurrency("KRW");
+        expenseService.addExpense(tripA.getId(), omitted, owner.getId());
+
+        CreateExpenseRequest legacyUnspecified = new CreateExpenseRequest();
+        legacyUnspecified.setDayNumber(1);
+        legacyUnspecified.setTitle("공용 간식");
+        legacyUnspecified.setAmount(5000L);
+        legacyUnspecified.setCurrency("KRW");
+        legacyUnspecified.setPayerType("UNSPECIFIED");
+        TripExpenseSummaryResponse res = expenseService.addExpense(tripA.getId(), legacyUnspecified, owner.getId());
+
+        List<TripExpenseSummaryResponse.ExpenseItem> items = res.getDays().get(0).getItems();
+        assertThat(items).hasSize(2);
+        assertThat(items.get(0).getPayerType()).isEqualTo("SHARED");
+        assertThat(items.get(1).getPayerType()).isEqualTo("SHARED");
+        assertThat(res.getDays().get(0).getSharedAmount()).isEqualTo(8000L);
+    }
 }

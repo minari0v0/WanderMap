@@ -132,7 +132,7 @@ export function DayExpenseBar({
   const [amountDigits, setAmountDigits] = useState("")
   const [currency, setCurrency] = useState<string>("KRW")
   const [isCurrencyMenuOpen, setIsCurrencyMenuOpen] = useState(false)
-  const [payerType, setPayerType] = useState<"UNSPECIFIED" | "SHARED" | "MEMBER">("UNSPECIFIED")
+  const [payerType, setPayerType] = useState<"SHARED" | "MEMBER">("SHARED")
   const [selectedMemberId, setSelectedMemberId] = useState<number | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [deletingId, setDeletingId] = useState<number | null>(null)
@@ -266,7 +266,7 @@ export function DayExpenseBar({
       selectedMemberId !== null &&
       !sortedMembers.some((m) => m.id === selectedMemberId)
     ) {
-      setPayerType("UNSPECIFIED")
+      setPayerType("SHARED")
       setSelectedMemberId(null)
     }
   }, [payerType, selectedMemberId, sortedMembers])
@@ -322,23 +322,17 @@ export function DayExpenseBar({
       })
     }
 
-    const hasSharedExpense =
-      sharedAmount > 0 ||
-      Object.values(daySummary?.sharedTotalsByCurrency || {}).some((v) => v > 0)
-
-    if (sortedMembers.length > 1 || hasSharedExpense) {
-      cards.push({
-        key: "shared",
-        payerType: "SHARED",
-        label: "우리(공통)",
-        rawName: "우리",
-        profileImage: null,
-        isShared: true,
-        isSelf: false,
-        totalsByCurrency: daySummary?.sharedTotalsByCurrency || {},
-        fallbackAmount: sharedAmount,
-      })
-    }
+    cards.push({
+      key: "shared",
+      payerType: "SHARED",
+      label: "우리(공통)",
+      rawName: "우리",
+      profileImage: null,
+      isShared: true,
+      isSelf: false,
+      totalsByCurrency: daySummary?.sharedTotalsByCurrency || {},
+      fallbackAmount: sharedAmount,
+    })
 
     return cards
   }, [
@@ -380,19 +374,14 @@ export function DayExpenseBar({
 
   function handleSelectAvatarCard(card: AvatarSummaryCard) {
     if (card.isShared) {
-      if (payerType === "SHARED") {
-        setPayerType("UNSPECIFIED")
-        setSelectedMemberId(null)
-      } else {
-        setPayerType("SHARED")
-        setSelectedMemberId(null)
-      }
+      setPayerType("SHARED")
+      setSelectedMemberId(null)
       return
     }
 
     if (card.memberId !== undefined) {
       if (payerType === "MEMBER" && selectedMemberId === card.memberId) {
-        setPayerType("UNSPECIFIED")
+        setPayerType("SHARED")
         setSelectedMemberId(null)
       } else {
         setPayerType("MEMBER")
@@ -430,11 +419,7 @@ export function DayExpenseBar({
       title: trimmedTitle,
       amount: parsedAmount,
       currency,
-      payerType: selectedCard
-        ? "MEMBER"
-        : payerType === "MEMBER"
-          ? "UNSPECIFIED"
-          : payerType,
+      payerType: selectedCard ? "MEMBER" : "SHARED",
     }
 
     if (selectedCard?.memberId !== undefined) {
@@ -777,17 +762,19 @@ export function DayExpenseBar({
                       {selectedAvatarCard.label}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPayerType("UNSPECIFIED")
-                      setSelectedMemberId(null)
-                    }}
-                    aria-label="전체 지출로 변경"
-                    className="p-0.5 rounded-full text-[#9CA3AF] hover:text-[#18181B] hover:bg-black/5 transition cursor-pointer shrink-0"
-                  >
-                    <X className="size-3.5" />
-                  </button>
+                  {!selectedAvatarCard.isShared && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPayerType("SHARED")
+                        setSelectedMemberId(null)
+                      }}
+                      aria-label="우리(공통)으로 변경"
+                      className="p-0.5 rounded-full text-[#9CA3AF] hover:text-[#18181B] hover:bg-black/5 transition cursor-pointer shrink-0"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  )}
                 </div>
               )}
 

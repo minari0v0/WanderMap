@@ -137,9 +137,8 @@ class SettlementServiceTest {
         TripSettlementResponse res = expenseService.getTripSettlement(trip.getId(), userA.getId());
         assertThat(res.getByCurrency()).hasSize(2);
         assertThat(res.getByCurrency()).allSatisfy(this::assertNetSumIsZero);
-        assertThat(res.getSharedTotals()).containsEntry("KRW", 30000L);
-        assertThat(res.getSharedPerPerson()).containsEntry("KRW", 10000L);
-        assertThat(res.getUnspecifiedCount()).isEqualTo(1);
+        assertThat(res.getSharedTotals()).containsEntry("KRW", 35000L);
+        assertThat(res.getSharedPerPerson()).containsEntry("KRW", 11666L);
     }
 
     @Test

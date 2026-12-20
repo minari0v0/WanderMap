@@ -24,7 +24,6 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class ExpenseService {
 
-    private static final String PAYER_UNSPECIFIED = "UNSPECIFIED";
     private static final String PAYER_SHARED = "SHARED";
     private static final String PAYER_MEMBER = "MEMBER";
     private static final String DEFAULT_CURRENCY = "KRW";
@@ -288,7 +287,6 @@ public class ExpenseService {
 
             long dayTotal = 0L;
             long sharedTotal = 0L;
-            long unspecifiedTotal = 0L;
             Map<String, Long> dayTotalsByCurrency = new LinkedHashMap<>();
             Map<String, Long> sharedTotalsByCurrency = new LinkedHashMap<>();
             Map<String, MemberAccumulator> memberAccumulators = new LinkedHashMap<>();
@@ -310,10 +308,7 @@ public class ExpenseService {
                 dayTotalsByCurrency.merge(currency, amount, Long::sum);
                 tripTotalsByCurrency.merge(currency, amount, Long::sum);
 
-                if (PAYER_SHARED.equals(payerType)) {
-                    sharedTotal += amount;
-                    sharedTotalsByCurrency.merge(currency, amount, Long::sum);
-                } else if (PAYER_MEMBER.equals(payerType)) {
+                if (PAYER_MEMBER.equals(payerType)) {
                     String key = payerUserId != null ? "U:" + payerUserId : "N:" + payerLabel;
                     MemberAccumulator acc = memberAccumulators.computeIfAbsent(
                             key,
@@ -322,7 +317,8 @@ public class ExpenseService {
                     acc.amount += amount;
                     acc.totalsByCurrency.merge(currency, amount, Long::sum);
                 } else {
-                    unspecifiedTotal += amount;
+                    sharedTotal += amount;
+                    sharedTotalsByCurrency.merge(currency, amount, Long::sum);
                 }
 
                 items.add(TripExpenseSummaryResponse.ExpenseItem.builder()
@@ -357,7 +353,6 @@ public class ExpenseService {
                     .dayNumber(dayNumber)
                     .totalAmount(dayTotal)
                     .sharedAmount(sharedTotal)
-                    .unspecifiedAmount(unspecifiedTotal)
                     .totalsByCurrency(dayTotalsByCurrency)
                     .sharedTotalsByCurrency(sharedTotalsByCurrency)
                     .memberTotals(memberTotals)
@@ -374,11 +369,6 @@ public class ExpenseService {
     }
 
     private String resolvePayerLabel(TripExpense expense, String normalizedPayerType) {
-        if (PAYER_SHARED.equals(normalizedPayerType)) {
-            return (expense.getPayerName() != null && !expense.getPayerName().isBlank())
-                    ? expense.getPayerName()
-                    : "공동 경비";
-        }
         if (PAYER_MEMBER.equals(normalizedPayerType)) {
             if (expense.getPayerUser() != null
                     && expense.getPayerUser().getNickname() != null
@@ -392,21 +382,18 @@ public class ExpenseService {
         }
         return (expense.getPayerName() != null && !expense.getPayerName().isBlank())
                 ? expense.getPayerName()
-                : "미지정";
+                : "공동 경비";
     }
 
     private static String normalizePayerType(String rawPayerType) {
         if (rawPayerType == null || rawPayerType.isBlank()) {
-            return PAYER_UNSPECIFIED;
-        }
-        String upper = rawPayerType.trim().toUpperCase(Locale.ROOT);
-        if (PAYER_SHARED.equals(upper)) {
             return PAYER_SHARED;
         }
+        String upper = rawPayerType.trim().toUpperCase(Locale.ROOT);
         if (PAYER_MEMBER.equals(upper)) {
             return PAYER_MEMBER;
         }
-        return PAYER_UNSPECIFIED;
+        return PAYER_SHARED;
     }
 
     private static String normalizeCurrency(String rawCurrency) {
@@ -451,7 +438,6 @@ public class ExpenseService {
 
         Map<String, List<TripExpense>> memberExpensesByCurrency = new LinkedHashMap<>();
         Map<String, Long> sharedTotals = new LinkedHashMap<>();
-        int unspecifiedCount = 0;
 
         for (TripExpense e : expenses) {
             long amount = e.getAmount() != null ? e.getAmount() : 0L;
@@ -463,10 +449,8 @@ public class ExpenseService {
                 memberExpensesByCurrency
                         .computeIfAbsent(currency, k -> new ArrayList<>())
                         .add(e);
-            } else if (PAYER_SHARED.equals(payerType)) {
-                sharedTotals.merge(currency, amount, Long::sum);
             } else {
-                unspecifiedCount++;
+                sharedTotals.merge(currency, amount, Long::sum);
             }
         }
 
@@ -594,7 +578,6 @@ public class ExpenseService {
                 .byCurrency(byCurrency)
                 .sharedTotals(sharedTotals)
                 .sharedPerPerson(sharedPerPerson)
-                .unspecifiedCount(unspecifiedCount)
                 .build();
     }
 

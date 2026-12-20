@@ -469,17 +469,15 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
             if (item.id !== expenseId) return item
             const nextPayerType = payload.payerType ?? item.payerType
             const nextPayerUserId =
-              payload.payerType === "UNSPECIFIED" || payload.payerType === "SHARED"
+              payload.payerType === "SHARED"
                 ? null
                 : payload.payerUserId !== undefined
                   ? payload.payerUserId
                   : item.payerUserId
             const nextPayerLabel =
-              nextPayerType === "UNSPECIFIED"
-                ? "미지정"
-                : nextPayerType === "SHARED"
-                  ? "우리"
-                  : payload.payerName || item.payerLabel
+              nextPayerType === "SHARED"
+                ? "우리"
+                : payload.payerName || item.payerLabel
             return {
               ...item,
               payerType: nextPayerType,

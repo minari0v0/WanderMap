@@ -21,7 +21,6 @@ public class TripExpenseSummaryResponse {
         private int dayNumber;
         private long totalAmount;
         private long sharedAmount;
-        private long unspecifiedAmount;
         private Map<String, Long> totalsByCurrency;
         private Map<String, Long> sharedTotalsByCurrency;
         private List<MemberTotal> memberTotals;

@@ -2,7 +2,6 @@
 
 import React, { useMemo, useRef, useState } from "react"
 import {
-  AlertTriangle,
   BookOpenText,
   Calendar,
   Check,
@@ -67,7 +66,7 @@ interface PersonDayBucket {
 
 interface PersonExpenseBoard {
   key: string
-  kind: "MEMBER" | "SHARED" | "UNSPECIFIED"
+  kind: "MEMBER" | "SHARED"
   userId?: number | null
   name: string
   profileImage?: string | null
@@ -157,14 +156,6 @@ export function TripRecordView({
     [expenseSummary]
   )
 
-  const unspecifiedCount = useMemo(
-    () =>
-      allExpenses.filter(
-        (e) => (e.payerType || "UNSPECIFIED").toUpperCase() === "UNSPECIFIED"
-      ).length,
-    [allExpenses]
-  )
-
   const overallTotalText = useMemo(
     () => formatTotalsMap(expenseSummary?.tripTotalsByCurrency, expenseSummary?.tripTotalAmount ?? 0),
     [expenseSummary]
@@ -175,7 +166,7 @@ export function TripRecordView({
     const boardMap = new Map<
       string,
       {
-        kind: "MEMBER" | "SHARED" | "UNSPECIFIED"
+        kind: "MEMBER" | "SHARED"
         userId?: number | null
         name: string
         profileImage?: string | null
@@ -201,21 +192,9 @@ export function TripRecordView({
     }
 
     for (const item of allExpenses) {
-      const pType = (item.payerType || "UNSPECIFIED").toUpperCase()
+      const pType = (item.payerType || "SHARED").toUpperCase()
       let key: string
-      if (pType === "SHARED") {
-        key = "SHARED"
-        if (!boardMap.has(key)) {
-          boardMap.set(key, {
-            kind: "SHARED",
-            name: "우리(공통)",
-            isSelf: false,
-            totalsByCurrency: {},
-            dayItems: new Map(),
-            itemCount: 0,
-          })
-        }
-      } else if (pType === "MEMBER") {
+      if (pType === "MEMBER") {
         key = item.payerUserId != null ? `U:${item.payerUserId}` : `N:${item.payerLabel || "멤버"}`
         if (!boardMap.has(key)) {
           const mem = item.payerUserId != null ? memberById.get(item.payerUserId) : undefined
@@ -231,11 +210,11 @@ export function TripRecordView({
           })
         }
       } else {
-        key = "UNSPECIFIED"
+        key = "SHARED"
         if (!boardMap.has(key)) {
           boardMap.set(key, {
-            kind: "UNSPECIFIED",
-            name: "결제자 미지정",
+            kind: "SHARED",
+            name: "우리(공통)",
             isSelf: false,
             totalsByCurrency: {},
             dayItems: new Map(),
@@ -330,39 +309,25 @@ export function TripRecordView({
     })
   }, [expenseSummary, placeMetaById, dayDateMap])
 
-  function handleJumpToFirstUnspecified() {
-    const first = allExpenses.find(
-      (e) => (e.payerType || "UNSPECIFIED").toUpperCase() === "UNSPECIFIED"
-    )
-    if (!first) return
-    setFocusedPersonKey(null)
-    setExpandedExpenseId(first.id)
-    setTimeout(() => {
-      const el = rowRefs.current[first.id]
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "center" })
-      }
-    }, 40)
-  }
-
   async function handleAssignPayer(
     item: ExpenseItem,
     payerType: "MEMBER" | "SHARED",
     member?: TripMemberItem
   ) {
-    // 이미 선택된 결제자(멤버 또는 우리)를 다시 누르면 미지정(UNSPECIFIED)으로 되돌림
-    const isAlreadySelected =
-      (payerType === "SHARED" && item.payerType === "SHARED") ||
-      (payerType === "MEMBER" &&
-        item.payerType === "MEMBER" &&
-        member != null &&
-        item.payerUserId === member.id)
+    // 이미 우리(공통) 상태면 변경 없음, 선택된 멤버를 다시 누르면 우리(공통)으로 전환
+    if (payerType === "SHARED" && item.payerType === "SHARED") {
+      return
+    }
+    const isSameMember =
+      payerType === "MEMBER" &&
+      item.payerType === "MEMBER" &&
+      member != null &&
+      item.payerUserId === member.id
 
     setUpdatingExpenseId(item.id)
     try {
-      const payload: UpdateExpensePayload = isAlreadySelected
-        ? { payerType: "UNSPECIFIED", payerUserId: null, payerName: null }
-        : payerType === "SHARED"
+      const payload: UpdateExpensePayload =
+        isSameMember || payerType === "SHARED"
           ? { payerType: "SHARED", payerUserId: null, payerName: "우리" }
           : {
               payerType: "MEMBER",
@@ -410,7 +375,7 @@ export function TripRecordView({
       <div className="mt-1.5 rounded-2xl border border-[#E2E2DA] bg-[#FBFBF9] p-3 space-y-2.5 animate-in fade-in slide-in-from-top-1 duration-150">
         <div className="space-y-1.5">
           <p className="text-xs font-bold text-[#71717A]">
-            결제자 <span className="font-medium text-[#A1A1AA]">(다시 누르면 미지정)</span>
+            결제자 <span className="font-medium text-[#A1A1AA]">(다시 누르면 공통)</span>
           </p>
           <div className="flex flex-wrap items-center gap-1.5">
             {members.map((m) => {
@@ -501,9 +466,6 @@ export function TripRecordView({
           >
             <ReceiptText className={`size-4 ${activeSection === "expense" ? "text-[#3B8E83]" : "text-[#9AA6A4]"}`} />
             <span>지출 내역</span>
-            {unspecifiedCount > 0 && (
-              <span className="size-1.5 rounded-full bg-amber-500" />
-            )}
           </button>
           <button
             type="button"
@@ -542,12 +504,6 @@ export function TripRecordView({
                   />
                   <span className="truncate">지출 내역</span>
                 </span>
-                {unspecifiedCount > 0 && (
-                  <span
-                    className="size-1.5 shrink-0 rounded-full bg-amber-500"
-                    title={`결제자 미지정 ${unspecifiedCount}건`}
-                  />
-                )}
               </button>
 
               <button
@@ -627,24 +583,11 @@ export function TripRecordView({
                 <span>{overallTotalText}</span>
               </h2>
             </div>
-
-            {unspecifiedCount > 0 && (
-              <button
-                type="button"
-                onClick={handleJumpToFirstUnspecified}
-                className="self-start sm:self-auto inline-flex items-center gap-1.5 rounded-xl border border-amber-300/80 bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-800 hover:bg-amber-100 transition cursor-pointer"
-              >
-                <AlertTriangle className="size-3.5 text-amber-600" />
-                <span>결제자 미지정 {unspecifiedCount}건</span>
-              </button>
-            )}
           </div>
 
           {/* 멤버별 지출 총액 아바타 줄 (클릭 시 아래 내역 필터) */}
           <div className="flex flex-wrap items-start gap-4 pt-1">
-            {personBoards
-              .filter((b) => b.kind !== "UNSPECIFIED")
-              .map((board) => {
+            {personBoards.map((board) => {
                 const isFocused = focusedPersonKey === board.key
                 return (
                   <button
@@ -750,27 +693,13 @@ export function TripRecordView({
               {visiblePersonBoards.map((board) => (
                 <div
                   key={board.key}
-                  className={`rounded-3xl border bg-white overflow-hidden shadow-xs ${
-                    board.kind === "UNSPECIFIED"
-                      ? "border-amber-300/90"
-                      : "border-[#E2E2DA]"
-                  }`}
+                  className="rounded-3xl border border-[#E2E2DA] bg-white overflow-hidden shadow-xs"
                 >
-                  <div
-                    className={`flex items-center justify-between gap-3 px-4 py-3.5 border-b ${
-                      board.kind === "UNSPECIFIED"
-                        ? "border-amber-200/80 bg-amber-50/40"
-                        : "border-[#F0F0EA]"
-                    }`}
-                  >
+                  <div className="flex items-center justify-between gap-3 px-4 py-3.5 border-b border-[#F0F0EA]">
                     <div className="flex items-center gap-2.5 min-w-0">
                       {board.kind === "SHARED" ? (
                         <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#EDFAF4] text-[#1A9E7A]">
                           <Users className="size-4" />
-                        </span>
-                      ) : board.kind === "UNSPECIFIED" ? (
-                        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-                          <AlertTriangle className="size-4" />
                         </span>
                       ) : (
                         <UserAvatar
@@ -933,8 +862,6 @@ export function TripRecordView({
                           <ul className="space-y-0.5">
                             {placeGroup.items.map((item) => {
                               const isExpanded = expandedExpenseId === item.id
-                              const isUnspecified =
-                                (item.payerType || "UNSPECIFIED").toUpperCase() === "UNSPECIFIED"
                               const payerMember =
                                 item.payerType === "MEMBER" && item.payerUserId != null
                                   ? memberById.get(item.payerUserId)
@@ -957,21 +884,7 @@ export function TripRecordView({
                                     }`}
                                   >
                                     <div className="min-w-0 flex items-center gap-2">
-                                      {isUnspecified ? (
-                                        <span
-                                          className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700"
-                                          title="결제자 미지정"
-                                        >
-                                          <AlertTriangle className="size-3" />
-                                        </span>
-                                      ) : item.payerType === "SHARED" ? (
-                                        <span
-                                          className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[#EDFAF4] text-[#1A9E7A]"
-                                          title="우리(공통)"
-                                        >
-                                          <Users className="size-3" />
-                                        </span>
-                                      ) : (
+                                      {item.payerType === "MEMBER" ? (
                                         <UserAvatar
                                           profileImage={payerMember?.profileImage}
                                           nickname={item.payerLabel}
@@ -979,6 +892,13 @@ export function TripRecordView({
                                           className="!size-5 [&>span]:!text-[10px] shrink-0"
                                           title={item.payerLabel}
                                         />
+                                      ) : (
+                                        <span
+                                          className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[#EDFAF4] text-[#1A9E7A]"
+                                          title="우리(공통)"
+                                        >
+                                          <Users className="size-3" />
+                                        </span>
                                       )}
                                       <span
                                         className="text-sm font-semibold text-[#27272A] truncate"

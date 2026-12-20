@@ -163,7 +163,7 @@ export interface ExpenseItem {
   title: string
   amount: number
   currency?: string
-  payerType: "UNSPECIFIED" | "SHARED" | "MEMBER" | string
+  payerType: "SHARED" | "MEMBER" | string
   payerUserId: number | null
   payerLabel: string
   participantUserIds?: number[]
@@ -182,7 +182,6 @@ export interface DayExpenseSummary {
   dayNumber: number
   totalAmount: number
   sharedAmount: number
-  unspecifiedAmount: number
   totalsByCurrency?: Record<string, number>
   sharedTotalsByCurrency?: Record<string, number>
   memberTotals: MemberExpenseTotal[]
@@ -202,7 +201,7 @@ export interface CreateExpensePayload {
   title: string
   amount: number
   currency?: string
-  payerType?: "UNSPECIFIED" | "SHARED" | "MEMBER"
+  payerType?: "SHARED" | "MEMBER"
   payerUserId?: number
   payerName?: string
   participantUserIds?: number[]
@@ -212,7 +211,7 @@ export interface UpdateExpensePayload {
   title?: string
   amount?: number
   currency?: string
-  payerType?: "UNSPECIFIED" | "SHARED" | "MEMBER"
+  payerType?: "SHARED" | "MEMBER"
   payerUserId?: number | null
   payerName?: string | null
   itineraryPlaceId?: number | null
@@ -249,7 +248,6 @@ export interface TripSettlementResponse {
   byCurrency: CurrencySettlement[]
   sharedTotals: Record<string, number>
   sharedPerPerson: Record<string, number>
-  unspecifiedCount: number
 }
 
 export interface PresenceViewer {
