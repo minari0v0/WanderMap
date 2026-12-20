@@ -377,32 +377,6 @@ export function TripRecordView({
     }
   }
 
-  async function handleToggleParticipant(item: ExpenseItem, targetUserId: number) {
-    const currentParticipants =
-      item.participantUserIds && item.participantUserIds.length > 0
-        ? item.participantUserIds
-        : members.map((m) => m.id)
-
-    const exists = currentParticipants.includes(targetUserId)
-    if (exists && currentParticipants.length <= 1) {
-      showToast("분담 멤버는 최소 1명 이상이어야 합니다.", "warning")
-      return
-    }
-
-    const nextParticipants = exists
-      ? currentParticipants.filter((id) => id !== targetUserId)
-      : [...currentParticipants, targetUserId]
-
-    setUpdatingExpenseId(item.id)
-    try {
-      await onUpdateExpense(item.id, { participantUserIds: nextParticipants })
-    } catch {
-      showToast("분담 멤버 변경에 실패했습니다.", "error")
-    } finally {
-      setUpdatingExpenseId(null)
-    }
-  }
-
   function handleDelete(item: ExpenseItem) {
     const trimmed = (item.title || "이 지출").trim()
     const shortTitle = trimmed.length > 18 ? `${trimmed.slice(0, 18)}...` : trimmed
@@ -432,11 +406,6 @@ export function TripRecordView({
   }
 
   function renderInlineExpenseEditor(item: ExpenseItem) {
-    const participantIds =
-      item.participantUserIds && item.participantUserIds.length > 0
-        ? item.participantUserIds
-        : members.map((m) => m.id)
-
     return (
       <div className="mt-1.5 rounded-2xl border border-[#E2E2DA] bg-[#FBFBF9] p-3 space-y-2.5 animate-in fade-in slide-in-from-top-1 duration-150">
         <div className="space-y-1.5">
@@ -484,36 +453,7 @@ export function TripRecordView({
           </div>
         </div>
 
-        <div className="space-y-1.5 pt-2 border-t border-[#E2E2DA]/70">
-          <p className="text-xs font-bold text-[#71717A]">분담 멤버</p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {members.map((m) => {
-              const included = participantIds.includes(m.id)
-              return (
-                <button
-                  key={`part-${m.id}`}
-                  type="button"
-                  onClick={() => handleToggleParticipant(item, m.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
-                    included
-                      ? "border-[#1A9E7A]/50 bg-white text-[#18181B]"
-                      : "border-dashed border-[#D4D4CE] bg-[#F4F4F0] text-[#A1A1AA] opacity-55 line-through"
-                  }`}
-                >
-                  <UserAvatar
-                    profileImage={m.profileImage}
-                    nickname={m.nickname}
-                    size="sm"
-                    className={`!size-4.5 [&>span]:!text-[9px] ${included ? "" : "grayscale"}`}
-                  />
-                  <span>{m.nickname}</span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
-        {/* 지출 삭제 독립 하단 영역 (분담 멤버와 명확히 분리) */}
+        {/* 지출 삭제 독립 하단 영역 */}
         <div className="pt-2 border-t border-[#E2E2DA]/70 flex justify-end">
           <button
             type="button"

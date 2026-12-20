@@ -1507,25 +1507,34 @@ export function LiveMarkdownEditor({
           }
 
           if (block.type === "image") {
+            const imageUrl = (block.imageUrl || "").trim()
+            const isSafeHttpsImage = /^https:\/\//i.test(imageUrl)
+
             return (
               <figure key={block.id} className="group relative my-4">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setLightboxImage({
-                      src: block.imageUrl || "",
-                      alt: block.imageAlt || "사진",
-                    })
-                  }
-                  className="block w-full overflow-hidden rounded-2xl border border-[#E6E6DF] bg-[#F4F4F0] cursor-zoom-in"
-                >
-                  <img
-                    src={block.imageUrl}
-                    alt={block.imageAlt || "사진"}
-                    className="max-h-[460px] w-full object-cover"
-                    loading="lazy"
-                  />
-                </button>
+                {isSafeHttpsImage ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightboxImage({
+                        src: imageUrl,
+                        alt: block.imageAlt || "사진",
+                      })
+                    }
+                    className="block w-full overflow-hidden rounded-2xl border border-[#E6E6DF] bg-[#F4F4F0] cursor-zoom-in"
+                  >
+                    <img
+                      src={imageUrl}
+                      alt={block.imageAlt || "사진"}
+                      className="max-h-[460px] w-full object-cover"
+                      loading="lazy"
+                    />
+                  </button>
+                ) : (
+                  <div className="flex items-center justify-center rounded-2xl border border-dashed border-[#D9D9D0] bg-[#F7F7F3] px-4 py-6 text-xs font-medium text-[#71717A]">
+                    표시할 수 없는 이미지 주소예요
+                  </div>
+                )}
                 {!readOnly && (
                   <button
                     type="button"
