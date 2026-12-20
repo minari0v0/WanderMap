@@ -41,6 +41,8 @@ export function TripSettingsModal({
   const [regenerating, setRegenerating] = useState(false)
   const [copiedLink, setCopiedLink] = useState(false)
   const [removingUserId, setRemovingUserId] = useState<number | null>(null)
+  const [kickTarget, setKickTarget] = useState<{ id: number; nickname: string } | null>(null)
+  const [regenerateOnKick, setRegenerateOnKick] = useState(false)
 
   useEffect(() => {
     if (isOpen) {
@@ -49,6 +51,8 @@ export function TripSettingsModal({
       setStartDate(trip.startDate)
       setEndDate(trip.endDate)
       setErrorMsg(null)
+      setKickTarget(null)
+      setRegenerateOnKick(false)
     }
   }, [isOpen, trip])
 
@@ -147,28 +151,37 @@ export function TripSettingsModal({
   }
 
   function handleRemoveMember(memberId: number, nickname: string) {
-    showConfirm(
-      "해당 멤버의 투표는 삭제되고,\n등록한 장소와 지출 기록은 남아요.",
-      async () => {
-        setRemovingUserId(memberId)
-        try {
-          const updated = await tripService.removeMember(trip.id, memberId)
-          onUpdated(updated)
-          window.dispatchEvent(new Event("wandermap:trips-updated"))
-          showToast(`${nickname}님을 여행에서 내보냈습니다.`, "success")
-        } catch {
-          showToast("멤버 내보내기에 실패했습니다.", "error")
-        } finally {
-          setRemovingUserId(null)
-        }
-      },
-      {
-        title: `‘${nickname}’님을 내보낼까요?`,
-        confirmText: "내보내기",
-        cancelText: "취소",
-        type: "error",
+    setRegenerateOnKick(false)
+    setKickTarget({ id: memberId, nickname })
+  }
+
+  async function handleConfirmRemoveMember() {
+    if (!kickTarget) return
+    const { id: memberId, nickname } = kickTarget
+    const shouldRegenerate = regenerateOnKick
+    setRemovingUserId(memberId)
+    try {
+      let updated = await tripService.removeMember(trip.id, memberId)
+      if (shouldRegenerate) {
+        updated = await tripService.regenerateInviteCode(trip.id)
       }
-    )
+      onUpdated(updated)
+      window.dispatchEvent(new Event("wandermap:trips-updated"))
+      setKickTarget(null)
+      setRegenerateOnKick(false)
+      if (shouldRegenerate) {
+        showToast(
+          "새 초대 링크가 발급됐어요. 기존 링크는 더 이상 쓸 수 없어요",
+          "success"
+        )
+      } else {
+        showToast(`${nickname}님을 여행에서 내보냈습니다.`, "success")
+      }
+    } catch {
+      showToast("멤버 내보내기에 실패했습니다.", "error")
+    } finally {
+      setRemovingUserId(null)
+    }
   }
 
   return createPortal(
@@ -372,6 +385,58 @@ export function TripSettingsModal({
           )}
         </div>
       </div>
+
+      {/* 멤버 내보내기 확인 모달 (초대 링크 재발급 선택 옵션 포함) */}
+      {kickTarget && (
+        <div
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+          onClick={() => !removingUserId && setKickTarget(null)}
+        >
+          <div
+            className="w-full max-w-[400px] rounded-3xl border border-[#E2E2DA] bg-white p-6 shadow-2xl space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-2 text-center">
+              <h4 className="text-lg font-black tracking-tight text-[#18181B]">
+                &lsquo;{kickTarget.nickname}&rsquo;님을 내보낼까요?
+              </h4>
+              <p className="text-xs font-medium text-[#52525B] leading-relaxed whitespace-pre-line">
+                {"해당 멤버의 투표는 삭제되고,\n등록한 장소와 지출 기록은 남아요."}
+              </p>
+            </div>
+
+            <label className="flex items-center gap-2.5 rounded-2xl border border-[#E2E2DA] bg-[#FAFAF8] px-3.5 py-3 text-xs font-bold text-[#27272A] cursor-pointer hover:border-[#4CA69A]/60 transition select-none">
+              <input
+                type="checkbox"
+                checked={regenerateOnKick}
+                onChange={(e) => setRegenerateOnKick(e.target.checked)}
+                className="size-4 rounded accent-[#1A9E7A] cursor-pointer"
+              />
+              <span>초대 링크도 새로 발급하기</span>
+            </label>
+
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                disabled={removingUserId !== null}
+                onClick={() => setKickTarget(null)}
+                className="flex-1 h-11 rounded-2xl border border-[#E2E2DA] bg-white hover:bg-[#F7F7F2] text-sm font-extrabold text-[#52525B] transition cursor-pointer disabled:opacity-50"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                disabled={removingUserId !== null}
+                onClick={() => void handleConfirmRemoveMember()}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 h-11 rounded-2xl bg-rose-600 hover:bg-rose-700 text-sm font-extrabold text-white transition cursor-pointer disabled:opacity-50"
+              >
+                {removingUserId !== null && <Loader2 className="size-4 animate-spin" />}
+                <span>내보내기</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>,
     document.body
   )
