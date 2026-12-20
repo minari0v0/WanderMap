@@ -468,4 +468,35 @@ class SecurityRegressionTest {
                 .andExpect(jsonPath("$.days[1].dayNumber", is(2)))
                 .andExpect(jsonPath("$.days[1].items[0].dayNumber", is(2)));
     }
+
+    @Test
+    void shrinkingTripDurationBlockedWhenExpenseExistsOnTrimmedDay() throws Exception {
+        // ownerTrip은 3일(5/1~5/3). Day 3에 장소 없이 지출만 등록
+        mockMvc.perform(post("/api/trips/{tripId}/expenses", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"dayNumber\":3,\"title\":\"편의점 간식\",\"amount\":4500,\"currency\":\"KRW\"}"))
+                .andExpect(status().isOk());
+
+        // 3일 → 2일 축소 시도 → Day 3 지출 때문에 400 차단
+        mockMvc.perform(patch("/api/trips/{tripId}", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"도쿄 여행\",\"destination\":\"도쿄\",\"startDate\":\"2026-05-01\",\"endDate\":\"2026-05-02\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("Day 3")));
+
+        // 4일로 늘린 뒤 빈 Day 4만 잘라내 3일로 축소 → 성공
+        mockMvc.perform(patch("/api/trips/{tripId}", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"도쿄 여행\",\"destination\":\"도쿄\",\"startDate\":\"2026-05-01\",\"endDate\":\"2026-05-04\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/api/trips/{tripId}", ownerTrip.getId())
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"도쿄 여행\",\"destination\":\"도쿄\",\"startDate\":\"2026-05-01\",\"endDate\":\"2026-05-03\"}"))
+                .andExpect(status().isOk());
+    }
 }

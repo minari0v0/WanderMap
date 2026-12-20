@@ -114,8 +114,7 @@ public class TripService {
                 throw new DiaryConflictException(
                         "다른 멤버가 방금 여행 기록을 수정했습니다.",
                         trip.getDiaryMemo(),
-                        trip.getDiaryUpdatedAt()
-                );
+                        trip.getDiaryUpdatedAt());
             }
         }
 
@@ -152,7 +151,7 @@ public class TripService {
 
         List<ItineraryDay> existingDays = itineraryDayRepository.findByTripIdOrderByDayNumberAsc(trip.getId());
         List<ItineraryDay> daysToRemove = new ArrayList<>();
-        List<Integer> blockedDayNumbers = new ArrayList<>();
+        java.util.Set<Integer> blockedDayNumbers = new java.util.TreeSet<>();
 
         for (ItineraryDay day : existingDays) {
             if (day.getDayNumber() > newTotalDays) {
@@ -165,11 +164,15 @@ public class TripService {
             }
         }
 
+        blockedDayNumbers.addAll(
+                tripExpenseRepository.findDistinctDayNumbersByTripIdAndDayNumberGreaterThan(trip.getId(), newTotalDays)
+        );
+
         if (!blockedDayNumbers.isEmpty()) {
             String dayList = blockedDayNumbers.stream()
                     .map(n -> "Day " + n)
                     .collect(Collectors.joining(", "));
-            throw new IllegalArgumentException(dayList + "에 등록된 장소가 있어요. 먼저 장소를 옮기거나 삭제해 주세요.");
+            throw new IllegalArgumentException(dayList + "에 등록된 장소나 지출이 있어요. 먼저 옮기거나 삭제해 주세요.");
         }
 
         if (!daysToRemove.isEmpty()) {
@@ -387,8 +390,8 @@ public class TripService {
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
-        Map<Long, UserTravelPreferenceResponse> prefMap =
-                userTravelPreferenceService.getPreferenceMapByUserIds(memberUserIds);
+        Map<Long, UserTravelPreferenceResponse> prefMap = userTravelPreferenceService
+                .getPreferenceMapByUserIds(memberUserIds);
         return TripResponse.from(trip, members, prefMap);
     }
 

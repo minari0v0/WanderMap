@@ -33,4 +33,10 @@ public interface TripExpenseRepository extends JpaRepository<TripExpense, Long> 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE TripExpense e SET e.dayNumber = :dayNumber WHERE e.itineraryPlace.id = :itineraryPlaceId")
     void updateDayNumberByItineraryPlaceId(@Param("itineraryPlaceId") Long itineraryPlaceId, @Param("dayNumber") Integer dayNumber);
+
+    @Query("SELECT DISTINCT e.dayNumber FROM TripExpense e WHERE e.trip.id = :tripId AND e.dayNumber > :maxDayNumber ORDER BY e.dayNumber ASC")
+    List<Integer> findDistinctDayNumbersByTripIdAndDayNumberGreaterThan(
+            @Param("tripId") Long tripId,
+            @Param("maxDayNumber") Integer maxDayNumber
+    );
 }
