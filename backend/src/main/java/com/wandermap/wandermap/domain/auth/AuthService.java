@@ -51,10 +51,10 @@ public class AuthService {
     @org.springframework.beans.factory.annotation.Value("${app.frontend-url:http://localhost:3000}")
     private String frontendUrl;
 
-    private static final java.util.regex.Pattern PASSWORD_PATTERN =
-            java.util.regex.Pattern.compile("^(?=.*[A-Za-z])(?=.*\\d).{8,20}$");
-    private static final java.util.regex.Pattern NICKNAME_PATTERN =
-            java.util.regex.Pattern.compile("^[a-zA-Z0-9가-힣_\\-\\s]{2,16}$");
+    private static final java.util.regex.Pattern PASSWORD_PATTERN = java.util.regex.Pattern
+            .compile("^(?=.*[A-Za-z])(?=.*\\d).{8,20}$");
+    private static final java.util.regex.Pattern NICKNAME_PATTERN = java.util.regex.Pattern
+            .compile("^[a-zA-Z0-9가-힣_\\-\\s]{2,16}$");
 
     private static final int EXPIRY_MINUTES = 5;
     private static final int RESEND_COOLDOWN_SECONDS = 30;
@@ -155,8 +155,7 @@ public class AuthService {
         }
         String queryPrefix = base.length() > 10 ? base.substring(0, 10) : base;
         java.util.Set<String> existing = new java.util.HashSet<>(
-                userRepository.findNicknamesStartingWith(queryPrefix)
-        );
+                userRepository.findNicknamesStartingWith(queryPrefix));
         for (int n = 1; n <= 9999; n++) {
             String suffix = withSpace ? (" " + n) : String.valueOf(n);
             int maxBaseLen = Math.max(1, 16 - suffix.length());
@@ -192,7 +191,8 @@ public class AuthService {
     }
 
     @Transactional
-    public UserResponse changePassword(Long userId, String currentPassword, String newPassword, String newPasswordConfirm) {
+    public UserResponse changePassword(Long userId, String currentPassword, String newPassword,
+            String newPasswordConfirm) {
         User user = getUser(userId);
 
         if (newPassword == null || !PASSWORD_PATTERN.matcher(newPassword).matches()) {
@@ -300,8 +300,7 @@ public class AuthService {
                 targetEmail,
                 code,
                 Duration.ofMinutes(EXPIRY_MINUTES),
-                Duration.ofSeconds(RESEND_COOLDOWN_SECONDS)
-        );
+                Duration.ofSeconds(RESEND_COOLDOWN_SECONDS));
         mailNotificationService.sendEmailVerificationCode(targetEmail, code);
 
         return code;
@@ -350,7 +349,8 @@ public class AuthService {
             UserSocialAccount socialAccount = UserSocialAccount.builder()
                     .user(user)
                     .provider(upperProvider)
-                    .oauthId(oauthId != null && !oauthId.isBlank() ? oauthId : "linked-" + upperProvider.toLowerCase() + "-" + userId)
+                    .oauthId(oauthId != null && !oauthId.isBlank() ? oauthId
+                            : "linked-" + upperProvider.toLowerCase() + "-" + userId)
                     .build();
             socialAccountRepository.save(socialAccount);
         }
