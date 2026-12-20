@@ -333,9 +333,9 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
         }
         setError(
           err?.response?.data?.message ||
-            err?.response?.data?.error ||
-            err?.message ||
-            "여행 정보를 불러오는 데 실패했습니다."
+          err?.response?.data?.error ||
+          err?.message ||
+          "여행 정보를 불러오는 데 실패했습니다."
         )
       } finally {
         setLoading(false)
@@ -385,8 +385,8 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
     } catch (err: any) {
       showToast(
         err?.response?.data?.message ||
-          err?.response?.data?.error ||
-          "여행 참여에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+        err?.response?.data?.error ||
+        "여행 참여에 실패했습니다. 잠시 후 다시 시도해 주세요.",
         "error"
       )
     } finally {
@@ -482,15 +482,14 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
 
   const mobileFitBoundsPadding = useMemo(() => {
     if (!isMobileViewport) return undefined
-    const snapNum =
-      typeof mobileSnapPoint === "number" ? mobileSnapPoint : MOBILE_SNAP_HALF
+    // 시트 높이가 바뀌어도 지도가 덜컥거리지 않도록 고정 패딩 사용 (최초 로드/Day 전환 시에만 맞춤)
     return {
       top: 124,
       right: 28,
-      bottom: Math.min(Math.round(viewportHeight * snapNum) + 24, viewportHeight - 160),
+      bottom: Math.round(viewportHeight * 0.36),
       left: 28,
     }
-  }, [isMobileViewport, mobileSnapPoint, viewportHeight])
+  }, [isMobileViewport, viewportHeight])
 
   function handleSelectPlaceFromMap(id: string) {
     setActiveId(id)
@@ -520,7 +519,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
     try {
       const next = await tripService.getSettlement(targetTripId)
       setSettlement(next)
-    } catch {}
+    } catch { }
   }
 
   async function handleAddExpense(payload: CreateExpensePayload) {
@@ -658,14 +657,14 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
               const prevVoters = (p.voters || []).filter((v) => v.userId !== currentUser.id)
               const nextVoters = nextMyVote
                 ? [
-                    ...prevVoters,
-                    {
-                      userId: currentUser.id,
-                      nickname: currentUser.nickname,
-                      profileImage: currentUser.profileImage,
-                      voteType: nextMyVote,
-                    },
-                  ]
+                  ...prevVoters,
+                  {
+                    userId: currentUser.id,
+                    nickname: currentUser.nickname,
+                    profileImage: currentUser.profileImage,
+                    voteType: nextMyVote,
+                  },
+                ]
                 : prevVoters
               return {
                 ...p,
@@ -697,12 +696,12 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
                 places: day.places.map((p) =>
                   p.id === numericPlaceId
                     ? {
-                        ...p,
-                        votesUp: res.votesUp,
-                        votesDown: res.votesDown,
-                        myVote: res.myVote,
-                        status: res.status,
-                      }
+                      ...p,
+                      votesUp: res.votesUp,
+                      votesDown: res.votesDown,
+                      myVote: res.myVote,
+                      status: res.status,
+                    }
                     : p
                 ),
               })),
@@ -726,10 +725,10 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
       prev.map((p) =>
         p.id === id
           ? {
-              ...p,
-              votesUp: dir === "up" ? p.votesUp + 1 : p.votesUp,
-              votesDown: dir === "down" ? p.votesDown + 1 : p.votesDown,
-            }
+            ...p,
+            votesUp: dir === "up" ? p.votesUp + 1 : p.votesUp,
+            votesDown: dir === "down" ? p.votesDown + 1 : p.votesDown,
+          }
           : p
       )
     )
@@ -857,15 +856,15 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
         prev.map((p) =>
           p.id === placeId
             ? {
-                ...p,
-                name: payload.name ?? p.name,
-                address: payload.address ?? p.address,
-                time: payload.expectedVisitTime ?? p.time,
-                memo: payload.memo ?? p.memo,
-                rating: payload.rating !== undefined ? payload.rating : p.rating,
-                review: payload.review ?? p.review,
-                photos: payload.photos ?? p.photos,
-              }
+              ...p,
+              name: payload.name ?? p.name,
+              address: payload.address ?? p.address,
+              time: payload.expectedVisitTime ?? p.time,
+              memo: payload.memo ?? p.memo,
+              rating: payload.rating !== undefined ? payload.rating : p.rating,
+              review: payload.review ?? p.review,
+              photos: payload.photos ?? p.photos,
+            }
             : p
         )
       )
@@ -887,7 +886,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
       tripService
         .getExpenses(trip.id)
         .then((exp) => setExpenseSummary(exp))
-        .catch(() => {})
+        .catch(() => { })
       showToast(`Day ${targetDayNumber}로 이동했습니다.`, "success")
     } catch {
       showToast("일차 이동에 실패했습니다.", "error")
@@ -923,7 +922,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
             tripService
               .getExpenses(trip.id)
               .then((refreshed) => setExpenseSummary(refreshed))
-              .catch(() => {})
+              .catch(() => { })
           }
           showToast("장소가 삭제되었습니다.", "success")
         } catch {
@@ -1043,7 +1042,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
                   setActiveDay((prev) =>
                     Math.min(prev, Math.max(1, refreshed.totalDays))
                   )
-                } catch {}
+                } catch { }
               }
               if (codeChanged) {
                 router.replace(`/trips/${updated.inviteCode}`)
@@ -1091,11 +1090,10 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
               role="tab"
               aria-selected={activeMainTab === "schedule"}
               onClick={() => handleSwitchMainTab("schedule")}
-              className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-xl px-3 text-[13px] font-black whitespace-nowrap transition cursor-pointer ${
-                activeMainTab === "schedule"
+              className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-xl px-3 text-[13px] font-black whitespace-nowrap transition cursor-pointer ${activeMainTab === "schedule"
                   ? "bg-[#E9F6F0] text-[#0F7659]"
                   : "text-[#5F5F66]"
-              }`}
+                }`}
             >
               <MapIcon className="size-3.5 shrink-0" />
               <span>일정</span>
@@ -1105,11 +1103,10 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
               role="tab"
               aria-selected={activeMainTab === "record"}
               onClick={() => handleSwitchMainTab("record")}
-              className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-xl px-3 text-[13px] font-black whitespace-nowrap transition cursor-pointer ${
-                activeMainTab === "record"
+              className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-xl px-3 text-[13px] font-black whitespace-nowrap transition cursor-pointer ${activeMainTab === "record"
                   ? "bg-[#E9F6F0] text-[#0F7659]"
                   : "text-[#5F5F66]"
-              }`}
+                }`}
             >
               <BookOpen className="size-3.5 shrink-0" />
               <span>기록</span>
@@ -1143,9 +1140,8 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
 
         {/* 데스크톱 상단 헤더 (lg 이상 전용) */}
         <header
-          className={`hidden lg:flex relative h-20 shrink-0 items-center justify-between border-b border-[#E2E2DA] bg-white pr-5 sm:pr-7 shadow-2xs z-40 ${
-            isGuest ? "pl-5 sm:pl-7" : "pl-7"
-          }`}
+          className={`hidden lg:flex relative h-20 shrink-0 items-center justify-between border-b border-[#E2E2DA] bg-white pr-5 sm:pr-7 shadow-2xs z-40 ${isGuest ? "pl-5 sm:pl-7" : "pl-7"
+            }`}
         >
           <div className="flex items-center gap-3.5 min-w-0">
             {isGuest && (
@@ -1210,25 +1206,22 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
                     aria-label="일정 보기"
                     title="일정"
                     onClick={() => handleSwitchMainTab("schedule")}
-                    className={`inline-flex items-center justify-center rounded-xl transition-all duration-300 ease-out cursor-pointer ${
-                      activeMainTab === "schedule"
+                    className={`inline-flex items-center justify-center rounded-xl transition-all duration-300 ease-out cursor-pointer ${activeMainTab === "schedule"
                         ? "bg-white px-3.5 py-1.5 text-[#18181B] shadow-xs"
                         : "px-2.5 py-1.5 text-[#71717A] hover:text-[#18181B]"
-                    }`}
+                      }`}
                   >
                     <MapIcon
-                      className={`shrink-0 transition-all duration-300 ${
-                        activeMainTab === "schedule"
+                      className={`shrink-0 transition-all duration-300 ${activeMainTab === "schedule"
                           ? "size-4 text-[#1A9E7A]"
                           : "size-4 text-[#71717A]"
-                      }`}
+                        }`}
                     />
                     <span
-                      className={`overflow-hidden whitespace-nowrap font-black tracking-tight transition-all duration-300 ease-out ${
-                        activeMainTab === "schedule"
+                      className={`overflow-hidden whitespace-nowrap font-black tracking-tight transition-all duration-300 ease-out ${activeMainTab === "schedule"
                           ? "ml-1.5 max-w-[48px] opacity-100 text-sm"
                           : "ml-0 max-w-0 opacity-0 text-sm"
-                      }`}
+                        }`}
                     >
                       일정
                     </span>
@@ -1241,25 +1234,22 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
                     aria-label="기록 보기"
                     title="기록"
                     onClick={() => handleSwitchMainTab("record")}
-                    className={`inline-flex items-center justify-center rounded-xl transition-all duration-300 ease-out cursor-pointer ${
-                      activeMainTab === "record"
+                    className={`inline-flex items-center justify-center rounded-xl transition-all duration-300 ease-out cursor-pointer ${activeMainTab === "record"
                         ? "bg-white px-3.5 py-1.5 text-[#18181B] shadow-xs"
                         : "px-2.5 py-1.5 text-[#71717A] hover:text-[#18181B]"
-                    }`}
+                      }`}
                   >
                     <BookOpen
-                      className={`shrink-0 transition-all duration-300 ${
-                        activeMainTab === "record"
+                      className={`shrink-0 transition-all duration-300 ${activeMainTab === "record"
                           ? "size-4 text-[#1A9E7A]"
                           : "size-4 text-[#71717A]"
-                      }`}
+                        }`}
                     />
                     <span
-                      className={`overflow-hidden whitespace-nowrap font-black tracking-tight transition-all duration-300 ease-out ${
-                        activeMainTab === "record"
+                      className={`overflow-hidden whitespace-nowrap font-black tracking-tight transition-all duration-300 ease-out ${activeMainTab === "record"
                           ? "ml-1.5 max-w-[48px] opacity-100 text-sm"
                           : "ml-0 max-w-0 opacity-0 text-sm"
-                      }`}
+                        }`}
                     >
                       기록
                     </span>
