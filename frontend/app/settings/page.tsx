@@ -1432,7 +1432,7 @@ export default function SettingsPage() {
                       )
                     })()}
 
-                    {/* 5. 로그인 기록 (간결한 세션 정보 + 우측 소프트 로즈 로그아웃 버튼) */}
+                    {/* 5. 로그인 기록 (세션 정보 + 뉴트럴 로그아웃 버튼) */}
                     <div className="bg-white rounded-[28px] p-6 lg:p-8 border border-[#E2E2DA] shadow-xs flex flex-col gap-4">
                       <div>
                         <h3 className="font-extrabold text-lg text-[#18181B]">
@@ -1443,8 +1443,8 @@ export default function SettingsPage() {
                         </p>
                       </div>
 
-                      <div className="flex items-center justify-between gap-4 p-4 sm:p-5 rounded-2xl bg-[#FBFBF9] border border-[#E2E2DA]">
-                        <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5 p-4 sm:p-5 rounded-2xl bg-[#FBFBF9] border border-[#E2E2DA]">
+                        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
                           <div className="size-11 rounded-full bg-[#F2F4F6] flex items-center justify-center text-[#52525B] shrink-0">
                             {deviceInfo.deviceType === "MOBILE" ? (
                               <Smartphone className="size-5" />
@@ -1463,7 +1463,7 @@ export default function SettingsPage() {
                                 현재 기기
                               </span>
                             </div>
-                            <p className="text-xs font-semibold text-[#8A8A93] mt-0.5 truncate">
+                            <p className="text-xs font-semibold text-[#71717A] mt-1 leading-relaxed break-keep">
                               지금 접속 중 · {deviceInfo.browserName.replace(" 브라우저", "")} · {deviceInfo.osName} (
                               {deviceInfo.deviceType === "MOBILE"
                                 ? "모바일"
@@ -1477,7 +1477,7 @@ export default function SettingsPage() {
                         <button
                           type="button"
                           onClick={handleConfirmLogout}
-                          className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-100 text-xs font-extrabold transition flex items-center gap-1.5 shrink-0 cursor-pointer"
+                          className="self-end sm:self-auto px-3.5 py-2 rounded-xl bg-white hover:bg-[#F3F3EE] text-[#3F3F46] hover:text-[#18181B] border border-[#E2E2DA] text-xs font-extrabold transition inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer shadow-2xs"
                         >
                           <LogOut className="size-3.5" />
                           <span>로그아웃</span>
