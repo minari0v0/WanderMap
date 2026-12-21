@@ -34,7 +34,6 @@ import {
 import { openMobileSidebar } from "@/components/layout/workspace-sidebar"
 import { UserAvatar } from "@/components/ui/user-avatar"
 import { ProfileEditModal } from "@/components/modals/profile-edit-modal"
-import { MyJourneysView } from "@/components/trips/my-journeys-view"
 import {
   TravelPreferenceChips,
   TravelPreferenceModal,
@@ -46,7 +45,6 @@ import {
   type UserResponse,
   type UserTravelPreference,
 } from "@/lib/auth-service"
-import { tripService, type TripResponse } from "@/lib/trip-service"
 import { showToast, showConfirm } from "@/components/ui/system-alert"
 import {
   RECORD_FONT_OPTIONS,
@@ -140,10 +138,8 @@ export default function SettingsPage() {
   const router = useRouter()
 
   const [user, setUser] = useState<UserResponse | null>(() => authService.getSession())
-  const [trips, setTrips] = useState<TripResponse[]>([])
   const [travelPreference, setTravelPreference] = useState<UserTravelPreference | null>(null)
   const [isPreferenceModalOpen, setIsPreferenceModalOpen] = useState(false)
-  const [isInitializing, setIsInitializing] = useState(true)
   const [deviceInfo, setDeviceInfo] = useState<SessionDeviceInfo>({
     deviceType: "PC",
     osName: "Windows PC",
@@ -151,8 +147,8 @@ export default function SettingsPage() {
     regionLabel: "대한민국",
   })
 
-  // 좌측 탭 상태: 'account' (계정 설정) | 'general' (원더맵 설정) | 'journeys' (내 여정)
-  const [activeTab, setActiveTab] = useState<"account" | "general" | "journeys">("account")
+  // 좌측 탭 상태: 'account' (계정 설정) | 'travel' (여행 설정) | 'notifications' (알림 설정)
+  const [activeTab, setActiveTab] = useState<"account" | "travel" | "notifications">("account")
 
   // 프로필 설정 모달 상태
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false)
@@ -211,20 +207,15 @@ export default function SettingsPage() {
 
     Promise.allSettled([
       authService.getMe(session.id),
-      tripService.getMyTrips(session.id),
       authService.getMyTravelPreference(),
-    ]).then(([userRes, tripsRes, prefRes]) => {
+    ]).then(([userRes, prefRes]) => {
       if (userRes.status === "fulfilled" && userRes.value) {
         setUser(userRes.value)
         authService.setSession(userRes.value)
       }
-      if (tripsRes.status === "fulfilled" && Array.isArray(tripsRes.value)) {
-        setTrips(tripsRes.value)
-      }
       if (prefRes.status === "fulfilled") {
         setTravelPreference(prefRes.value)
       }
-      setIsInitializing(false)
 
       if (typeof window !== "undefined") {
         const initParams = new URLSearchParams(window.location.search)
@@ -721,7 +712,7 @@ export default function SettingsPage() {
           우측 실 서비스 영역: 설정 및 내 여정 워크스페이스
           (좌측 사이드바 쉘은 WorkspaceAppShell에서 언마운트 없이 고정 유지)
          =================================================================== */}
-      <main className="flex-1 h-full overflow-y-auto [scrollbar-gutter:stable] custom-scrollbar px-4 sm:px-6 lg:px-10 py-5 lg:py-8 select-none animate-in fade-in duration-150">
+      <main className="flex-1 h-full overflow-y-scroll [scrollbar-gutter:stable] custom-scrollbar px-4 sm:px-6 lg:px-10 py-5 lg:py-8 select-none animate-in fade-in duration-150">
         <div className="w-full max-w-[1040px] mx-auto flex flex-col gap-6 pb-16">
           {/* 상단 워크스페이스 헤더
               - 모바일(< lg): 1줄 [☰ 메뉴 · ← 홈으로], 2줄 [제목 · 부제]로 겹침·말줄임 방지
@@ -748,10 +739,10 @@ export default function SettingsPage() {
 
             <div className="min-w-0">
               <h1 className="text-xl sm:text-2xl lg:text-[26px] font-extrabold tracking-tight text-[#18181B] break-keep">
-                설정 및 내 여정
+                설정
               </h1>
               <p className="text-xs sm:text-sm text-[#6B6B72] font-medium mt-0.5 break-keep">
-                내 프로필과 계정 보안, 플래너 환경 및 여정 기록을 관리합니다
+                내 프로필과 계정 보안, 여행 환경 및 알림을 관리합니다
               </p>
             </div>
 
@@ -816,27 +807,27 @@ export default function SettingsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveTab("general")}
+                  onClick={() => setActiveTab("travel")}
                   className={`py-2.5 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 cursor-pointer ${
-                    activeTab === "general"
+                    activeTab === "travel"
                       ? "bg-white text-[#18181B] shadow-xs"
                       : "text-[#6B6B72]"
                   }`}
                 >
-                  <Settings className="size-4 text-[#1A9E7A]" />
-                  <span>원더맵 설정</span>
+                  <Map className="size-4 text-[#1A9E7A]" />
+                  <span>여행 설정</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveTab("journeys")}
+                  onClick={() => setActiveTab("notifications")}
                   className={`py-2.5 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 cursor-pointer ${
-                    activeTab === "journeys"
+                    activeTab === "notifications"
                       ? "bg-white text-[#18181B] shadow-xs"
                       : "text-[#6B6B72]"
                   }`}
                 >
-                  <Compass className="size-4 text-[#1A9E7A]" />
-                  <span>내 여정</span>
+                  <Bell className="size-4 text-[#1A9E7A]" />
+                  <span>알림 설정</span>
                 </button>
               </div>
 
@@ -875,7 +866,7 @@ export default function SettingsPage() {
                 {/* [데스크톱 전용] 좌측 메뉴 및 탭 전환 카드 */}
                 <div className="hidden xl:flex bg-white rounded-[28px] p-5 border border-[#E2E2DA] shadow-xs flex-col gap-1.5">
                   <h3 className="font-extrabold text-xs text-[#8A8A93] mb-1.5 tracking-wider px-2">
-                    설정 및 여정 관리
+                    설정 관리
                   </h3>
 
                   <button
@@ -896,32 +887,32 @@ export default function SettingsPage() {
 
                   <button
                     type="button"
-                    onClick={() => setActiveTab("general")}
+                    onClick={() => setActiveTab("travel")}
                     className={`flex items-center justify-between w-full py-3.5 px-4 rounded-2xl transition text-left cursor-pointer ${
-                      activeTab === "general"
+                      activeTab === "travel"
                         ? "bg-[#EDFAF4] text-[#1A9E7A] font-extrabold shadow-2xs"
                         : "text-[#52525B] hover:bg-[#F7F7F2] hover:text-[#18181B] font-semibold"
                     }`}
                   >
                     <span className="text-[15px] flex items-center gap-3">
-                      <Settings className="size-5" />
-                      <span>원더맵 설정</span>
+                      <Map className="size-5" />
+                      <span>여행 설정</span>
                     </span>
                     <ChevronRight className="size-4 opacity-70" />
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => setActiveTab("journeys")}
+                    onClick={() => setActiveTab("notifications")}
                     className={`flex items-center justify-between w-full py-3.5 px-4 rounded-2xl transition text-left cursor-pointer ${
-                      activeTab === "journeys"
+                      activeTab === "notifications"
                         ? "bg-[#EDFAF4] text-[#1A9E7A] font-extrabold shadow-2xs"
                         : "text-[#52525B] hover:bg-[#F7F7F2] hover:text-[#18181B] font-semibold"
                     }`}
                   >
                     <span className="text-[15px] flex items-center gap-3">
-                      <Compass className="size-5" />
-                      <span>내 여정</span>
+                      <Bell className="size-5" />
+                      <span>알림 설정</span>
                     </span>
                     <ChevronRight className="size-4 opacity-70" />
                   </button>
@@ -957,7 +948,7 @@ export default function SettingsPage() {
                   <button
                     type="button"
                     onClick={handleConfirmLogout}
-                    className="flex items-center justify-between w-full py-3.5 px-4 rounded-2xl hover:bg-rose-50 text-rose-600 font-bold transition text-left cursor-pointer"
+                    className="flex items-center justify-between w-full py-3.5 px-4 rounded-2xl hover:bg-[#F7F7F2] text-[#52525B] hover:text-[#18181B] font-bold transition text-left cursor-pointer"
                   >
                     <span className="text-[15px] flex items-center gap-3">
                       <LogOut className="size-5" />
@@ -1513,78 +1504,23 @@ export default function SettingsPage() {
                 )}
 
                 {/* -------------------------------------------------------------
-                    탭 2: 원더맵 설정 (한눈에 들어오는 행 기반 설정 리스트 + 즉시 자동 저장)
+                    탭 2: 여행 설정 (일정/플래너 설정 상단 → 기록/기본 폰트 미니 미리보기 하단)
                    ------------------------------------------------------------- */}
-                {activeTab === "general" && (
+                {activeTab === "travel" && (
                   <div className="w-full flex flex-col gap-6 animate-in fade-in duration-150">
-                    {/* 0. 기본 기록 폰트 (여행 기록 초기값 & 일정 메모 표시 폰트) */}
-                    <div className="bg-white rounded-[28px] p-6 lg:p-8 border border-[#E2E2DA] shadow-xs flex flex-col gap-5">
-                      <div className="flex items-center justify-between gap-3 pb-4 border-b border-[#E2E2DA]">
-                        <div className="flex items-center gap-2.5">
-                          <span className="flex size-9 items-center justify-center rounded-xl bg-[#EDFAF4] text-[#148466] text-sm font-black">
-                            Aa
-                          </span>
-                          <div>
-                            <h2 className="text-base sm:text-lg font-extrabold text-[#18181B]">
-                              기본 기록 폰트
-                            </h2>
-                            <p className="text-xs text-[#6B6B72] font-medium mt-0.5">
-                              새 여행 기록의 기본 폰트와 일정 메모를 읽을 때 적용됩니다
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        {RECORD_FONT_OPTIONS.map((opt) => {
-                          const isSelected = normalizeRecordFont(user?.recordFont) === opt.id
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              disabled={savingRecordFont}
-                              onClick={() => handleSelectRecordFont(opt.id)}
-                              className={`group text-left rounded-2xl border p-4 transition cursor-pointer flex flex-col gap-2.5 ${
-                                isSelected
-                                  ? "border-[#1A9E7A] bg-[#F3FBF7] ring-1 ring-[#1A9E7A]/40"
-                                  : "border-[#E2E2DA] bg-[#FBFBF9] hover:border-[#1A9E7A]/50 hover:bg-white"
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span
-                                  data-record-font={opt.id}
-                                  className="text-base font-bold text-[#18181B]"
-                                >
-                                  {opt.label}
-                                </span>
-                                {isSelected && (
-                                  <CheckCircle2 className="size-4 text-[#1A9E7A] shrink-0" />
-                                )}
-                              </div>
-                              <RecordText
-                                font={opt.id}
-                                variant="diary"
-                                className="text-[#27272A] !text-[14.5px] !leading-relaxed"
-                              >
-                                {opt.sample}
-                              </RecordText>
-                              <span className="text-[11px] font-medium text-[#71717A] mt-auto">
-                                {opt.tagline}
-                              </span>
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-
-                    {/* 1. 플래너 및 동선 기본 설정 */}
+                    {/* 1. 일정 · 플래너 기본 설정 (상단) */}
                     <div className="bg-white rounded-[28px] p-6 lg:p-8 border border-[#E2E2DA] shadow-xs flex flex-col">
                       <div className="flex items-center gap-2.5 pb-5 border-b border-[#E2E2DA]">
                         <Map className="size-5 text-[#1A9E7A]" />
                         <div>
-                          <h3 className="font-extrabold text-lg text-[#18181B]">
-                            플래너 기본 설정
-                          </h3>
+                          <div className="flex items-center gap-2">
+                            <span className="px-2 py-0.5 rounded-md bg-[#EDFAF4] text-[#148466] text-[11px] font-black">
+                              일정
+                            </span>
+                            <h3 className="font-extrabold text-lg text-[#18181B]">
+                              플래너 기본 설정
+                            </h3>
+                          </div>
                           <p className="text-xs sm:text-sm text-[#6B6B72] mt-0.5 font-medium">
                             여행 일정 화면의 기본 보기와 경로 탐색 기준을 설정합니다
                           </p>
@@ -1749,7 +1685,141 @@ export default function SettingsPage() {
                       </div>
                     </div>
 
-                    {/* 2. 알림 수신 설정 */}
+                    {/* 2. 기록 · 기본 기록 폰트 (상단 폰트 선택 + 하단 미니 마크다운 여행 기록 미리보기) */}
+                    {(() => {
+                      const activeFont = normalizeRecordFont(user?.recordFont)
+                      const activeFontMeta =
+                        RECORD_FONT_OPTIONS.find((o) => o.id === activeFont) ??
+                        RECORD_FONT_OPTIONS[0]
+                      return (
+                        <div className="bg-white rounded-[28px] p-6 lg:p-8 border border-[#E2E2DA] shadow-xs flex flex-col gap-5">
+                          <div className="flex items-center gap-2.5 pb-4 border-b border-[#E2E2DA]">
+                            <BookOpen className="size-5 text-[#1A9E7A]" />
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="px-2 py-0.5 rounded-md bg-[#EBF5F3] text-[#1D4B45] text-[11px] font-black">
+                                  기록
+                                </span>
+                                <h3 className="font-extrabold text-lg text-[#18181B]">
+                                  기본 기록 폰트
+                                </h3>
+                              </div>
+                              <p className="text-xs sm:text-sm text-[#6B6B72] font-medium mt-0.5">
+                                위에서 폰트를 고르면 아래 여행 기록 미리보기에 바로 반영됩니다
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* 상단: 폰트 선택 필 3종 */}
+                          <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+                            {RECORD_FONT_OPTIONS.map((opt) => {
+                              const isSelected = activeFont === opt.id
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  disabled={savingRecordFont}
+                                  onClick={() => handleSelectRecordFont(opt.id)}
+                                  className={`group rounded-2xl border px-3 py-2.5 sm:px-4 sm:py-3 text-left transition cursor-pointer flex flex-col gap-0.5 ${
+                                    isSelected
+                                      ? "border-[#1A9E7A] bg-[#F3FBF7] ring-1 ring-[#1A9E7A]/40 shadow-2xs"
+                                      : "border-[#E2E2DA] bg-[#FBFBF9] hover:border-[#1A9E7A]/50 hover:bg-white"
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-1.5">
+                                    <span
+                                      data-record-font={opt.id}
+                                      className="text-sm sm:text-[15px] font-bold text-[#18181B] truncate"
+                                    >
+                                      {opt.label}
+                                    </span>
+                                    {isSelected && (
+                                      <CheckCircle2 className="size-3.5 sm:size-4 text-[#1A9E7A] shrink-0" />
+                                    )}
+                                  </div>
+                                  <span className="text-[10.5px] sm:text-[11px] font-medium text-[#71717A] truncate">
+                                    {opt.tagline}
+                                  </span>
+                                </button>
+                              )
+                            })}
+                          </div>
+
+                          {/* 하단: 쪼꼬미 마크다운 여행 기록 미리보기 */}
+                          <div className="rounded-2xl border border-[#DCE6E3] bg-[#FCFDFC] overflow-hidden shadow-2xs">
+                            {/* 미니 에디터 상단 바 */}
+                            <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-[#F4F9F7] border-b border-[#E3ECEA]">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="flex items-center gap-1 shrink-0" aria-hidden>
+                                  <span className="size-2 rounded-full bg-[#D9E6E2]" />
+                                  <span className="size-2 rounded-full bg-[#CBE0DA]" />
+                                  <span className="size-2 rounded-full bg-[#1A9E7A]/60" />
+                                </span>
+                                <span className="text-xs font-extrabold text-[#1D4B45] truncate">
+                                  교토 2박 3일 · 여행 기록
+                                </span>
+                                <span className="hidden sm:inline text-[11px] font-medium text-[#7B928E] shrink-0">
+                                  방금 저장됨
+                                </span>
+                              </div>
+                              <span className="inline-flex items-center gap-1 rounded-lg border border-[#D4E6E2] bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#148466] shrink-0">
+                                <span>Aa</span>
+                                <span className="font-bold text-[#52605E]">
+                                  {activeFontMeta.label}
+                                </span>
+                              </span>
+                            </div>
+
+                            {/* 미니 마크다운 렌더링 본문 */}
+                            <RecordText
+                              font={activeFont}
+                              variant="diary"
+                              className="px-5 py-4 sm:px-6 sm:py-5 space-y-2.5 text-[#18181B] !text-[14px] sm:!text-[15px] !leading-[1.75]"
+                            >
+                              <h4 className="text-[17px] sm:text-[18px] font-bold tracking-tight text-[#18181B]">
+                                Day 1 · 산넨자카 골목 산책
+                              </h4>
+                              <blockquote className="border-l-[3px] border-[#1A9E7A]/55 bg-[#F3FBF7]/80 pl-3 py-1.5 rounded-r-xl text-[#3F4A47] text-[13.5px] sm:text-[14.5px]">
+                                비 갠 아침, 돌계단이 반짝였다.
+                              </blockquote>
+                              <p className="text-[#27272A]">
+                                골목 끝 작은 찻집에서 마신{" "}
+                                <strong className="font-bold">말차 라떼</strong>가 오늘의
+                                베스트.{" "}
+                                <code className="rounded-md bg-[#EBF5F3] px-1.5 py-0.5 text-[12px] font-mono font-semibold text-[#148466]">
+                                  14:00
+                                </code>{" "}
+                                기요미즈데라로 천천히 걸어갔다.
+                              </p>
+                              <ul className="space-y-1 pl-1 text-[13.5px] sm:text-[14px] text-[#3F3F46]">
+                                <li className="flex items-start gap-2">
+                                  <span className="text-[#1A9E7A] font-bold">•</span>
+                                  <span>
+                                    <strong className="font-bold">기요미즈데라</strong> — 노을이
+                                    번지는 목조 테라스
+                                  </span>
+                                </li>
+                                <li className="flex items-start gap-2">
+                                  <span className="text-[#1A9E7A] font-bold">•</span>
+                                  <span>
+                                    <strong className="font-bold">니넨자카</strong> — 작은 도자기
+                                    찻잔 하나 기념품으로
+                                  </span>
+                                </li>
+                              </ul>
+                            </RecordText>
+                          </div>
+                        </div>
+                      )
+                    })()}
+                  </div>
+                )}
+
+                {/* -------------------------------------------------------------
+                    탭 3: 알림 설정 (독립 탭)
+                   ------------------------------------------------------------- */}
+                {activeTab === "notifications" && (
+                  <div className="w-full flex flex-col gap-6 animate-in fade-in duration-150">
                     <div className="bg-white rounded-[28px] p-6 lg:p-8 border border-[#E2E2DA] shadow-xs flex flex-col">
                       <div className="flex items-center gap-2.5 pb-5 border-b border-[#E2E2DA]">
                         <Bell className="size-5 text-[#1A9E7A]" />
@@ -1788,7 +1858,7 @@ export default function SettingsPage() {
                             key={item.key}
                             onClick={() => updateAppSetting(item.key, !item.checked)}
                             className={`flex items-center justify-between gap-4 cursor-pointer ${
-                              idx === arr.length - 1 ? "pt-4" : idx === 0 ? "py-4" : "py-4"
+                              idx === arr.length - 1 ? "pt-4" : "py-4"
                             }`}
                           >
                             <div className="min-w-0">
@@ -1817,19 +1887,6 @@ export default function SettingsPage() {
                         ))}
                       </div>
                     </div>
-                  </div>
-                )}
-
-                {/* -------------------------------------------------------------
-                    탭 3: 내 여정 (재사용 가능한 통합 여정 컴포넌트)
-                   ------------------------------------------------------------- */}
-                {activeTab === "journeys" && (
-                  <div className="w-full animate-in fade-in duration-150">
-                    <MyJourneysView
-                      user={user}
-                      trips={trips}
-                      isLoading={isInitializing}
-                    />
                   </div>
                 )}
               </div>
