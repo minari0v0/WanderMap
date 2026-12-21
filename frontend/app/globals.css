@@ -202,13 +202,6 @@
   font-family: var(--font-record-dodum), sans-serif;
 }
 
-/* 고운돋움은 400 단일 굵기이므로 강조는 굵기 대신 에메랄드 색상으로 구분 */
-[data-record-font='dodum'] strong,
-[data-record-font='dodum'] b {
-  font-weight: 400;
-  color: #148466;
-}
-
 .record-diary-body {
   font-size: 15.5px;
   line-height: 1.75;
