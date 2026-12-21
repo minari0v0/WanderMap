@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useEffect, useMemo, useRef, useState } from "react"
-import { Map as MapIcon } from "lucide-react"
+import { Map as MapIcon, Plus } from "lucide-react"
 import {
   ItineraryTimeline,
   type EnrichedPlace,
@@ -398,7 +398,10 @@ export function MobileScheduleSheet({
   function handleCarouselScroll(e: React.UIEvent<HTMLDivElement>) {
     if (progScrollRef.current || isCarMouseDraggingRef.current || places.length === 0) return
     const el = e.currentTarget
-    const idx = Math.max(0, Math.min(places.length - 1, Math.round(el.scrollLeft / CARD_STEP_PX)))
+    const isAtRightEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4
+    const idx = isAtRightEnd
+      ? places.length - 1
+      : Math.max(0, Math.min(places.length - 1, Math.round(el.scrollLeft / CARD_STEP_PX)))
     const target = places[idx]
     if (target && target.id !== activeId) {
       onHighlightPlace(target.id)
@@ -528,9 +531,24 @@ export function MobileScheduleSheet({
           )}
 
           {places.length === 0 ? (
-            <div className="mx-5 rounded-2xl border border-dashed border-[#D6D4CC] bg-[#FBFBF9] px-4 py-5 text-center text-xs font-semibold text-[#71717A]">
-              아직 등록된 장소가 없어요. 시트를 위로 끌어 장소를 추가해 보세요.
-            </div>
+            timelineRest.readOnly ? (
+              <div className="mx-5 rounded-2xl border border-dashed border-[#D6D4CC] bg-[#FBFBF9] px-4 py-5 text-center text-xs font-semibold text-[#71717A]">
+                이 날은 아직 등록된 장소가 없어요.
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setSheetHeightPx(maxPx)
+                  onSnapPointChange(MOBILE_SNAP_FULL)
+                  timelineRest.onOpenAddPlaceModal?.()
+                }}
+                className="mx-5 min-h-[56px] rounded-2xl border-[1.5px] border-dashed border-[#1A9E7A]/45 bg-[#F3FBF7] hover:bg-[#E9F6F0] active:scale-[0.99] px-4 py-3.5 inline-flex items-center justify-center gap-2 text-sm font-black text-[#148466] transition cursor-pointer"
+              >
+                <Plus className="size-4 shrink-0" />
+                <span>장소 추가</span>
+              </button>
+            )
           ) : (
             <div
               ref={carouselRef}
@@ -567,9 +585,7 @@ export function MobileScheduleSheet({
                     draggable={false}
                     onClick={() => {
                       if (justDraggedRef.current) return
-                      onSelectPlace(p.id)
-                      setSheetHeightPx(maxPx)
-                      onSnapPointChange(MOBILE_SNAP_FULL)
+                      onHighlightPlace(p.id)
                     }}
                     className={`w-[280px] shrink-0 snap-start rounded-[20px] border-[1.5px] px-4 py-3 text-left transition cursor-pointer flex flex-col gap-1.5 ${
                       isSelected

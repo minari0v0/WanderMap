@@ -1448,7 +1448,9 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
               readOnly={isGuest}
               fitBoundsPadding={mobileFitBoundsPadding}
               panToActiveOnChange={
-                isMobileViewport && mobileSnapPoint === MOBILE_SNAP_PEEK
+                isMobileViewport &&
+                typeof mobileSnapPoint === "number" &&
+                mobileSnapPoint <= 0.36
               }
               onOpenAddModalWithPlace={(searched: PlaceSearchItem) => {
                 setModalInitialPlace(searched)
