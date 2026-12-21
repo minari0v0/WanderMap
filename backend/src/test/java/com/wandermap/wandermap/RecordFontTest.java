@@ -57,15 +57,15 @@ class RecordFontTest {
 
         TripDiaryUpdateRequest updateReq = new TripDiaryUpdateRequest();
         updateReq.setDiaryMemo("비 갠 아침, 돌계단이 반짝였다.");
-        updateReq.setFont("maru");
-        TripResponse updated = tripService.updateTripDiary(trip.getId(), owner.getId(), updateReq);
-        assertThat(updated.getDiaryFont()).isEqualTo("maru");
+        TripResponse savedDiary = tripService.updateTripDiary(trip.getId(), owner.getId(), updateReq);
 
-        TripDiaryUpdateRequest invalidReq = new TripDiaryUpdateRequest();
-        invalidReq.setDiaryMemo("잘못된 폰트");
-        invalidReq.setFont("invalid");
-        invalidReq.setForce(true);
-        assertThatThrownBy(() -> tripService.updateTripDiary(trip.getId(), owner.getId(), invalidReq))
+        TripResponse fontUpdated = tripService.updateTripDiaryFont(trip.getId(), owner.getId(), "maru");
+        assertThat(fontUpdated.getDiaryFont()).isEqualTo("maru");
+        // 폰트 변경 API는 본문과 diaryUpdatedAt을 건드리지 않는다
+        assertThat(fontUpdated.getDiaryMemo()).isEqualTo(savedDiary.getDiaryMemo());
+        assertThat(fontUpdated.getDiaryUpdatedAt()).isEqualTo(savedDiary.getDiaryUpdatedAt());
+
+        assertThatThrownBy(() -> tripService.updateTripDiaryFont(trip.getId(), owner.getId(), "invalid"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

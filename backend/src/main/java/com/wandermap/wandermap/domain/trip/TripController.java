@@ -49,7 +49,7 @@ public class TripController {
 
     @GetMapping("/{tripId}/revision")
     public ResponseEntity<java.util.Map<String, Long>> getTripRevision(@PathVariable Long tripId) {
-        tripAccessGuard.requireMember(tripId, SecurityUtils.getCurrentUserId());
+        tripAccessGuard.requireMemberExists(tripId, SecurityUtils.getCurrentUserId());
         return ResponseEntity.ok(java.util.Map.of("rev", tripRevisionService.getRevision(tripId)));
     }
 
@@ -73,6 +73,20 @@ public class TripController {
                 tripId,
                 SecurityUtils.getCurrentUserId(),
                 request
+        );
+        return ResponseEntity.ok(response);
+    }
+
+    @PatchMapping("/{tripId}/diary/font")
+    public ResponseEntity<TripResponse> updateTripDiaryFont(
+            @PathVariable Long tripId,
+            @RequestBody java.util.Map<String, String> body
+    ) {
+        String font = body != null ? body.get("font") : null;
+        TripResponse response = tripService.updateTripDiaryFont(
+                tripId,
+                SecurityUtils.getCurrentUserId(),
+                font
         );
         return ResponseEntity.ok(response);
     }

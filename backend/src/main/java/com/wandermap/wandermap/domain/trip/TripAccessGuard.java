@@ -25,6 +25,15 @@ public class TripAccessGuard {
         return trip;
     }
 
+    public void requireMemberExists(Long tripId, Long userId) {
+        if (userId == null) {
+            throw new UnauthorizedException("로그인이 필요합니다.");
+        }
+        if (!tripMemberRepository.existsByTripIdAndUserId(tripId, userId)) {
+            throw new ForbiddenException("이 여행 방의 멤버가 아닙니다.");
+        }
+    }
+
     public Trip requireOwner(Long tripId, Long userId) {
         if (userId == null) {
             throw new UnauthorizedException("로그인이 필요합니다.");

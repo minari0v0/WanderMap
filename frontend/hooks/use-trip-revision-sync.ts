@@ -14,6 +14,8 @@ export interface UseTripRevisionSyncOptions {
   isPaused: boolean
   /** 리비전 변경 감지 시 조용히 최신 데이터를 다시 불러오는 콜백 */
   onSync: () => Promise<void> | void
+  /** 리비전 조회가 403/404(강퇴·삭제 등)일 때 폴링 중지 후 호출 */
+  onAccessLost?: () => void
 }
 
 /**
@@ -21,6 +23,7 @@ export interface UseTripRevisionSyncOptions {
  * - 탭이 백그라운드면 폴링 중단, 복귀 시 즉시 1회 확인
  * - rev !== lastRev (크기 비교 아님, Redis 초기화 대비)
  * - 편집 중이면 보류했다가 편집 종료 직후 반영
+ * - 403/404 응답 시 폴링을 즉시 중지하고 onAccessLost 호출
  */
 export function useTripRevisionSync({
   enabled,
@@ -29,13 +32,16 @@ export function useTripRevisionSync({
   isGuest,
   isPaused,
   onSync,
+  onAccessLost,
 }: UseTripRevisionSyncOptions) {
   const lastRevRef = useRef<number | null>(null)
   const pendingSyncRef = useRef(false)
+  const stoppedRef = useRef(false)
   const inFlightCheckRef = useRef(false)
   const inFlightSyncRef = useRef(false)
   const isPausedRef = useRef(isPaused)
   const onSyncRef = useRef(onSync)
+  const onAccessLostRef = useRef(onAccessLost)
 
   useEffect(() => {
     isPausedRef.current = isPaused
@@ -44,6 +50,10 @@ export function useTripRevisionSync({
   useEffect(() => {
     onSyncRef.current = onSync
   }, [onSync])
+
+  useEffect(() => {
+    onAccessLostRef.current = onAccessLost
+  }, [onAccessLost])
 
   const fetchRev = useCallback(async (): Promise<number | null> => {
     try {
@@ -55,13 +65,18 @@ export function useTripRevisionSync({
       if (!tripId) return null
       const res = await tripService.getTripRevision(tripId)
       return typeof res.rev === "number" ? res.rev : null
-    } catch {
+    } catch (err: any) {
+      const status = err?.response?.status
+      if ((status === 403 || status === 404) && !stoppedRef.current) {
+        stoppedRef.current = true
+        onAccessLostRef.current?.()
+      }
       return null
     }
   }, [isGuest, inviteCode, tripId])
 
   const runSync = useCallback(async () => {
-    if (inFlightSyncRef.current) return
+    if (inFlightSyncRef.current || stoppedRef.current) return
     inFlightSyncRef.current = true
     pendingSyncRef.current = false
     try {
@@ -75,6 +90,7 @@ export function useTripRevisionSync({
 
   // 내가 방금 저장한 직후 호출해 내 변경으로 인한 중복 재조회 방지
   const refreshKnownRevision = useCallback(async () => {
+    if (stoppedRef.current) return
     const rev = await fetchRev()
     if (rev !== null) {
       lastRevRef.current = rev
@@ -82,14 +98,14 @@ export function useTripRevisionSync({
   }, [fetchRev])
 
   const checkRevision = useCallback(async () => {
-    if (!enabled || inFlightCheckRef.current) return
+    if (!enabled || stoppedRef.current || inFlightCheckRef.current) return
     if (typeof document !== "undefined" && document.visibilityState !== "visible") {
       return
     }
     inFlightCheckRef.current = true
     try {
       const rev = await fetchRev()
-      if (rev === null) return
+      if (rev === null || stoppedRef.current) return
 
       if (lastRevRef.current === null) {
         lastRevRef.current = rev
@@ -109,10 +125,11 @@ export function useTripRevisionSync({
     }
   }, [enabled, fetchRev, runSync])
 
-  // 대상 여행이 바뀌면 기준 리비전 초기화
+  // 대상 여행이 바뀌면 기준 리비전 및 중지 상태 초기화
   useEffect(() => {
     lastRevRef.current = null
     pendingSyncRef.current = false
+    stoppedRef.current = false
   }, [tripId, inviteCode, isGuest])
 
   // 편집이 끝났을 때 보류된 변경이 있으면 즉시 반영

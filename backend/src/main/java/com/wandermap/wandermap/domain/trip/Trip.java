@@ -98,14 +98,11 @@ public class Trip {
     }
 
     public void updateDiaryMemo(String diaryMemo) {
-        updateDiaryMemo(diaryMemo, null);
+        this.diaryMemo = diaryMemo;
+        this.diaryUpdatedAt = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
     }
 
-    public void updateDiaryMemo(String diaryMemo, String diaryFont) {
-        this.diaryMemo = diaryMemo;
-        if (diaryFont != null && !diaryFont.isBlank()) {
-            this.diaryFont = diaryFont;
-        }
-        this.diaryUpdatedAt = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
+    public void updateDiaryFont(String diaryFont) {
+        this.diaryFont = diaryFont;
     }
 }

@@ -556,12 +556,21 @@ export const tripService = {
     tripId: number,
     payload: {
       diaryMemo: string
-      font?: "batang" | "maru" | "dodum"
       baseUpdatedAt?: string | null
       force?: boolean
     }
   ): Promise<TripResponse> => {
     const response = await apiClient.patch<TripResponse>(`/api/trips/${tripId}/diary`, payload)
+    return response.data
+  },
+
+  updateTripDiaryFont: async (
+    tripId: number,
+    font: "batang" | "maru" | "dodum"
+  ): Promise<TripResponse> => {
+    const response = await apiClient.patch<TripResponse>(`/api/trips/${tripId}/diary/font`, {
+      font,
+    })
     return response.data
   },
 

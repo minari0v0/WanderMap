@@ -46,10 +46,10 @@ export interface TripDiaryEditorProps {
   expenseSummary?: TripExpenseSummaryResponse | null
   onSave: (payload: {
     diaryMemo: string
-    font?: RecordFontId
     baseUpdatedAt?: string | null
     force?: boolean
   }) => Promise<{ diaryMemo?: string | null; diaryUpdatedAt?: string | null }>
+  onChangeFont: (font: RecordFontId) => Promise<void>
   onHeadingsChange?: (headings: DiaryHeading[]) => void
 }
 
@@ -111,23 +111,19 @@ export function TripDiaryEditor({
   diaryUpdatedAt,
   itinerary,
   onSave,
+  onChangeFont,
   onHeadingsChange,
 }: TripDiaryEditorProps) {
   const [draft, setDraft] = useState(diaryMemo)
   const [selectedFont, setSelectedFont] = useState<RecordFontId>(() =>
     normalizeRecordFont(diaryFont ?? defaultUserFont)
   )
-  const selectedFontRef = useRef<RecordFontId>(selectedFont)
   const [isFontPopoverOpen, setIsFontPopoverOpen] = useState(false)
   const fontPopoverRef = useRef<HTMLDivElement | null>(null)
   const [hasStartedWriting, setHasStartedWriting] = useState(
     () => Boolean(diaryMemo.trim())
   )
   const [externalSyncKey, setExternalSyncKey] = useState(0)
-
-  useEffect(() => {
-    selectedFontRef.current = selectedFont
-  }, [selectedFont])
 
   useEffect(() => {
     if (!isFontPopoverOpen) return
@@ -139,12 +135,6 @@ export function TripDiaryEditor({
     document.addEventListener("mousedown", handleOutside)
     return () => document.removeEventListener("mousedown", handleOutside)
   }, [isFontPopoverOpen])
-
-  const handleSaveWithFont = useCallback(
-    (payload: { diaryMemo: string; baseUpdatedAt?: string | null; force?: boolean }) =>
-      onSave({ ...payload, font: selectedFontRef.current }),
-    [onSave]
-  )
 
   // 일정 불러오기 모달 상태 (일차 선택만 간결하게)
   const [isImportModalOpen, setIsImportModalOpen] = useState(false)
@@ -174,7 +164,7 @@ export function TripDiaryEditor({
     draft,
     initialServerContent: diaryMemo,
     initialServerUpdatedAt: diaryUpdatedAt,
-    onSaveRequest: handleSaveWithFont,
+    onSaveRequest: onSave,
     onApplyContent: applyExternalContent,
   })
 
@@ -303,15 +293,12 @@ export function TripDiaryEditor({
                       role="option"
                       aria-selected={active}
                       onClick={() => {
+                        const prevFont = selectedFont
                         setSelectedFont(opt.id)
-                        selectedFontRef.current = opt.id
                         setIsFontPopoverOpen(false)
-                        void onSave({
-                          diaryMemo: draft,
-                          font: opt.id,
-                          baseUpdatedAt: diaryUpdatedAt,
-                          force: true,
-                        }).catch(() => {
+                        if (opt.id === prevFont) return
+                        void onChangeFont(opt.id).catch(() => {
+                          setSelectedFont(prevFont)
                           showToast("폰트 변경 저장에 실패했습니다.", "error")
                         })
                       }}

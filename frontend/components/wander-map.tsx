@@ -409,13 +409,20 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
         })
         return
       }
-      const [latestItinerary, latestExpenses] = await Promise.all([
+      const [latestTrip, latestItinerary, latestExpenses] = await Promise.all([
+        tripService.getTrip(trip.id),
         tripService.getItinerary(trip.id),
         tripService.getExpenses(trip.id),
       ])
+      setTrip(latestTrip)
       setItinerary(latestItinerary)
       setExpenseSummary(latestExpenses)
       refreshSettlement(trip.id)
+    },
+    onAccessLost: () => {
+      showToast("이 여행에서 나가게 되었어요", "warning")
+      window.dispatchEvent(new Event("wandermap:trips-updated"))
+      router.replace("/")
     },
   })
 
@@ -809,7 +816,6 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
 
   async function handleSaveTripDiary(payload: {
     diaryMemo: string
-    font?: "batang" | "maru" | "dodum"
     baseUpdatedAt?: string | null
     force?: boolean
   }) {
@@ -822,6 +828,14 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
       diaryMemo: updated.diaryMemo ?? "",
       diaryUpdatedAt: updated.diaryUpdatedAt ?? null,
     }
+  }
+
+  async function handleChangeTripDiaryFont(font: "batang" | "maru" | "dodum") {
+    if (!trip || isGuest || !currentUser) {
+      throw new Error("unauthorized-diary-font")
+    }
+    const updated = await tripService.updateTripDiaryFont(trip.id, font)
+    setTrip((prev) => (prev ? { ...prev, diaryFont: updated.diaryFont } : prev))
   }
 
   async function handleAddPlaceSubmit(data: {
@@ -1597,6 +1611,7 @@ export function WanderMap({ tripId, readOnly = false }: WanderMapProps) {
               onUpdateExpense={handleUpdateExpense}
               onDeleteExpense={handleDeleteExpense}
               onSaveDiary={handleSaveTripDiary}
+              onChangeDiaryFont={handleChangeTripDiaryFont}
             />
           ) : (
             <div className="flex-1 flex items-center justify-center bg-[#F8F8F6] p-6">

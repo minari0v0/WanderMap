@@ -45,10 +45,10 @@ export interface TripRecordViewProps {
   onDeleteExpense: (expenseId: number) => Promise<void>
   onSaveDiary: (payload: {
     diaryMemo: string
-    font?: "batang" | "maru" | "dodum"
     baseUpdatedAt?: string | null
     force?: boolean
   }) => Promise<{ diaryMemo?: string | null; diaryUpdatedAt?: string | null }>
+  onChangeDiaryFont: (font: "batang" | "maru" | "dodum") => Promise<void>
 }
 
 interface PlaceExpenseGroup {
@@ -112,6 +112,7 @@ export function TripRecordView({
   onUpdateExpense,
   onDeleteExpense,
   onSaveDiary,
+  onChangeDiaryFont,
 }: TripRecordViewProps) {
   const [activeSection, setActiveSection] = useState<"expense" | "diary">("expense")
   const [diaryHeadings, setDiaryHeadings] = useState<DiaryHeading[]>(() =>
@@ -574,6 +575,7 @@ export function TripRecordView({
             itinerary={itinerary}
             expenseSummary={expenseSummary}
             onSave={onSaveDiary}
+            onChangeFont={onChangeDiaryFont}
             onHeadingsChange={setDiaryHeadings}
           />
         ) : (

@@ -121,12 +121,15 @@ public class TripService {
             }
         }
 
-        String validatedFont = null;
-        if (request != null && request.getFont() != null && !request.getFont().isBlank()) {
-            validatedFont = RecordFont.parseOrThrow(request.getFont()).getCode();
-        }
+        trip.updateDiaryMemo(diaryMemo);
+        return toTripResponseWithPreferences(trip, tripMemberRepository.findByTrip(trip));
+    }
 
-        trip.updateDiaryMemo(diaryMemo, validatedFont);
+    @Transactional
+    public TripResponse updateTripDiaryFont(Long tripId, Long userId, String fontValue) {
+        Trip trip = tripAccessGuard.requireMember(tripId, userId);
+        String validatedFont = RecordFont.parseOrThrow(fontValue).getCode();
+        trip.updateDiaryFont(validatedFont);
         return toTripResponseWithPreferences(trip, tripMemberRepository.findByTrip(trip));
     }
 
