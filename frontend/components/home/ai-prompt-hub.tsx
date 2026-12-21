@@ -82,7 +82,7 @@ export function AiPromptHub({ currentUser, onOpenManualModal }: AiPromptHubProps
     <div className="relative flex flex-col items-center justify-center h-full w-full max-w-3xl mx-auto px-4 sm:px-6 select-none">
       {/* 1. 메인 헤드라인 */}
       <div className="text-center mb-6 sm:mb-8 px-2">
-        <h1 className="text-[26px] sm:text-4xl font-black tracking-tight text-[#18181B] leading-tight">
+        <h1 className="text-[26px] sm:text-4xl font-black tracking-tight text-[#18181B] leading-tight break-keep">
           {guidePhrase}
         </h1>
       </div>

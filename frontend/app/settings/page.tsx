@@ -721,38 +721,49 @@ export default function SettingsPage() {
           우측 실 서비스 영역: 설정 및 내 여정 워크스페이스
           (좌측 사이드바 쉘은 WorkspaceAppShell에서 언마운트 없이 고정 유지)
          =================================================================== */}
-      <main className="flex-1 h-full overflow-y-auto [scrollbar-gutter:stable] custom-scrollbar px-4 sm:px-6 lg:px-10 xl:pl-44 2xl:px-10 py-6 lg:py-8 select-none animate-in fade-in duration-150">
+      <main className="flex-1 h-full overflow-y-auto [scrollbar-gutter:stable] custom-scrollbar px-4 sm:px-6 lg:px-10 py-5 lg:py-8 select-none animate-in fade-in duration-150">
         <div className="w-full max-w-[1040px] mx-auto flex flex-col gap-6 pb-16">
-          {/* 상단 워크스페이스 타이틀 바
-              - '설정 및 내 여정'은 아래 프로필 카드 좌측 라인과 1:1 수직 정렬
-              - '플래너 홈으로' 버튼만 좌측 바깥으로 삐죽 튀어나오도록 배치 */}
-          <div className="relative flex items-center gap-2.5 sm:gap-3.5 xl:block">
-            <button
-              type="button"
-              onClick={openMobileSidebar}
-              aria-label="메뉴 열기"
-              className="lg:hidden flex size-11 shrink-0 items-center justify-center rounded-full border border-[#E2E2DA] bg-white text-[#18181B] shadow-xs active:scale-95 transition cursor-pointer"
-            >
-              <Menu className="size-5" />
-            </button>
+          {/* 상단 워크스페이스 헤더
+              - 모바일(< lg): 1줄 [☰ 메뉴 · ← 홈으로], 2줄 [제목 · 부제]로 겹침·말줄임 방지
+              - 데스크톱(lg+): 좌측 [제목 · 부제] / 우측 [← 플래너 홈으로]로 하단 2열 그리드와 정중앙 정렬 */}
+          <header className="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-center justify-between gap-2 lg:hidden">
+              <button
+                type="button"
+                onClick={openMobileSidebar}
+                aria-label="메뉴 열기"
+                className="flex size-11 shrink-0 items-center justify-center rounded-full border border-[#E2E2DA] bg-white text-[#18181B] shadow-xs active:scale-95 transition cursor-pointer"
+              >
+                <Menu className="size-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push("/")}
+                className="min-h-[44px] px-3.5 py-2 rounded-full border border-[#E2E2DA] bg-white hover:bg-[#FBFBF9] hover:border-[#1A9E7A] hover:text-[#1A9E7A] text-xs font-extrabold text-[#18181B] shadow-xs transition-all inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap active:scale-95"
+              >
+                <ArrowLeft className="size-3.5" />
+                <span>홈으로</span>
+              </button>
+            </div>
+
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl lg:text-[26px] font-extrabold tracking-tight text-[#18181B] break-keep">
+                설정 및 내 여정
+              </h1>
+              <p className="text-xs sm:text-sm text-[#6B6B72] font-medium mt-0.5 break-keep">
+                내 프로필과 계정 보안, 플래너 환경 및 여정 기록을 관리합니다
+              </p>
+            </div>
+
             <button
               type="button"
               onClick={() => router.push("/")}
-              className="xl:absolute xl:right-[calc(100%+20px)] xl:top-1/2 xl:-translate-y-1/2 min-h-[44px] px-3.5 sm:px-4 py-2 rounded-full border border-[#E2E2DA] bg-white hover:bg-[#FBFBF9] hover:border-[#1A9E7A] hover:text-[#1A9E7A] text-xs sm:text-[13px] font-extrabold text-[#18181B] shadow-xs transition-all flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap active:scale-95"
+              className="hidden lg:inline-flex min-h-[40px] px-4 py-2 rounded-full border border-[#E2E2DA] bg-white hover:bg-[#FBFBF9] hover:border-[#1A9E7A] hover:text-[#1A9E7A] text-[13px] font-extrabold text-[#18181B] shadow-xs transition-all items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap active:scale-95"
             >
               <ArrowLeft className="size-3.5" />
               <span>플래너 홈으로</span>
             </button>
-
-            <div className="min-w-0 xl:pl-1">
-              <h1 className="text-xl sm:text-2xl lg:text-[25px] font-extrabold tracking-tight text-[#18181B] truncate">
-                설정 및 내 여정
-              </h1>
-              <p className="text-xs sm:text-sm text-[#6B6B72] font-medium mt-0.5 truncate">
-                내 프로필과 계정 보안, 플래너 환경 및 여정 기록을 관리합니다
-              </p>
-            </div>
-          </div>
+          </header>
 
           {/* 2열 고정 그리드 레이아웃 (탭 전환 시에도 좌우 박스 너비 100% 고정) */}
           <div className="grid grid-cols-1 xl:grid-cols-[300px_minmax(0,1fr)] gap-6 w-full items-start">

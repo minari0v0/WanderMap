@@ -476,7 +476,12 @@ export function MapView({
             map.panTo(cluster.center)
             map.setZoom(Math.min(18, (map.getZoom() || 14) + 2))
           } else {
-            map.fitBounds(cBounds, { top: 96, right: 72, bottom: 72, left: 72 })
+            map.fitBounds(cBounds, {
+              top: fitBoundsPadding?.top ?? 96,
+              right: fitBoundsPadding?.right ?? 72,
+              bottom: fitBoundsPadding?.bottom ?? 72,
+              left: fitBoundsPadding?.left ?? 72,
+            })
           }
         })
         markersRef.current.push(clusterMarker)
