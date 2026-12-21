@@ -39,7 +39,7 @@ graph TD
     subgraph "CI: 모든 브랜치 push 시 자동"
         Push[git push] --> FE[프론트: 타입 체크 + 빌드]
         Push --> BE[백엔드: Gradle 테스트]
-        Push --> SC[스키마: schema.sql과 엔티티 일치 확인]
+        Push --> SC[스키마: Flyway 마이그레이션과 엔티티 일치 확인]
     end
 
     subgraph "Deploy: 버튼으로 수동"
@@ -113,7 +113,7 @@ GitHub → Actions → Deploy → Run workflow. 브랜치는 `main`, 대상은 `
 새로 만들어야 하는 경우에만:
 
 1. 리전 `ap-southeast-1 (Singapore)`로 생성
-2. 서버를 처음 띄우면 Flyway(`V1__init.sql`~최신)가 테이블과 인덱스를 자동으로 생성한다. 수동 `schema.sql` 실행은 필요 없다.
+2. 서버를 처음 띄우면 Flyway(`V1__init.sql`~최신)가 테이블과 인덱스를 자동으로 생성한다. 별도 수동 초기화 SQL 실행은 필요 없다.
 
 ### 4-2. Render (백엔드)
 
