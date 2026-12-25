@@ -42,6 +42,7 @@ public class AuthService {
     private final PlaceVoteRepository placeVoteRepository;
     private final TripInviteCacheStore tripInviteCacheStore;
     private final EmailOtpStore emailOtpStore;
+    private final LoginAttemptStore loginAttemptStore;
     private final PasswordResetTokenStore passwordResetTokenStore;
     private final MailNotificationService mailNotificationService;
     private final TripExpenseRepository tripExpenseRepository;
@@ -59,6 +60,7 @@ public class AuthService {
     private static final int EXPIRY_MINUTES = 5;
     private static final int RESEND_COOLDOWN_SECONDS = 30;
     private static final int MAX_RESEND_COUNT = 5;
+    private static final int MAX_OTP_VERIFY_FAILS = 5;
 
     @Transactional
     public UserResponse signup(SignupRequest request) {
@@ -110,18 +112,38 @@ public class AuthService {
 
         String normalizedEmail = request.getEmail().trim().toLowerCase();
 
-        User user = userRepository.findByEmail(normalizedEmail)
-                .orElseThrow(() -> new IllegalArgumentException("가입되지 않은 이메일이거나 비밀번호가 올바르지 않습니다."));
+        if (loginAttemptStore.isLocked(normalizedEmail)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.TOO_MANY_REQUESTS,
+                    "로그인 시도가 너무 많습니다. 15분 후 다시 시도해 주세요.");
+        }
+
+        User user = userRepository.findByEmail(normalizedEmail).orElse(null);
+        if (user == null) {
+            recordLoginFailureOrThrowLocked(normalizedEmail);
+            throw new IllegalArgumentException("가입되지 않은 이메일이거나 비밀번호가 올바르지 않습니다.");
+        }
 
         if (user.getPassword() == null || user.getPassword().isBlank()) {
             throw new IllegalArgumentException("소셜 로그인으로 가입된 계정입니다. 간편 로그인을 이용해 주세요.");
         }
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            recordLoginFailureOrThrowLocked(normalizedEmail);
             throw new IllegalArgumentException("가입되지 않은 이메일이거나 비밀번호가 올바르지 않습니다.");
         }
 
+        loginAttemptStore.clear(normalizedEmail);
         return buildUserResponse(user);
+    }
+
+    private void recordLoginFailureOrThrowLocked(String normalizedEmail) {
+        int attempts = loginAttemptStore.recordFailure(normalizedEmail);
+        if (attempts >= LoginAttemptStore.MAX_FAIL_ATTEMPTS) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.TOO_MANY_REQUESTS,
+                    "로그인에 5회 연속 실패했습니다. 15분 후 다시 시도해 주세요.");
+        }
     }
 
     public UserResponse getMe(Long userId) {
@@ -325,7 +347,15 @@ public class AuthService {
                 .orElseThrow(() -> new IllegalArgumentException("인증 요청 내역이 없거나 만료되었습니다. 코드를 다시 전송해 주세요."));
 
         if (!savedCode.equals(code.trim())) {
-            throw new IllegalArgumentException("인증 코드가 일치하지 않습니다. 다시 확인해 주세요.");
+            int failCount = emailOtpStore.recordVerifyFailure(targetEmail, Duration.ofMinutes(EXPIRY_MINUTES));
+            if (failCount >= MAX_OTP_VERIFY_FAILS) {
+                emailOtpStore.invalidateOtpOnly(targetEmail);
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.TOO_MANY_REQUESTS,
+                        "인증 코드를 5회 이상 잘못 입력해 코드가 만료되었습니다. 새 코드를 다시 전송해 주세요.");
+            }
+            int remaining = MAX_OTP_VERIFY_FAILS - failCount;
+            throw new IllegalArgumentException("인증 코드가 일치하지 않습니다. (남은 시도 " + remaining + "회)");
         }
 
         emailOtpStore.clearOtp(targetEmail);

@@ -19,12 +19,15 @@ public class EmailOtpStore {
     private static final String OTP_PREFIX = "auth:otp:";
     private static final String COOLDOWN_PREFIX = "auth:otp:cooldown:";
     private static final String COUNT_PREFIX = "auth:otp:count:";
+    private static final String VERIFY_FAIL_PREFIX = "auth:otp:verify-fail:";
 
     private final StringRedisTemplate redisTemplate;
     private final ConcurrentHashMap<String, OtpFallbackEntry> fallbackOtps = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Instant> fallbackCooldowns = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, VerifyFailEntry> fallbackVerifyFails = new ConcurrentHashMap<>();
 
     private record OtpFallbackEntry(String code, int sendCount, Instant expiresAt) {}
+    private record VerifyFailEntry(int count, Instant expiresAt) {}
 
     @Autowired
     public EmailOtpStore(ObjectProvider<StringRedisTemplate> redisTemplateProvider) {
@@ -106,8 +109,10 @@ public class EmailOtpStore {
                 redisTemplate.opsForValue().set(cooldownKey, "1", cooldownTtl);
                 redisTemplate.opsForValue().increment(countKey);
                 redisTemplate.expire(countKey, otpTtl);
+                redisTemplate.delete(VERIFY_FAIL_PREFIX + norm);
                 fallbackOtps.remove(norm);
                 fallbackCooldowns.remove(norm);
+                fallbackVerifyFails.remove(norm);
                 return;
             } catch (Exception e) {
                 log.warn("Redis unavailable during saveOtp; using fallback. cause={}", e.getMessage());
@@ -122,6 +127,7 @@ public class EmailOtpStore {
             return new OtpFallbackEntry(code, nextCount, now.plus(otpTtl));
         });
         fallbackCooldowns.put(norm, now.plus(cooldownTtl));
+        fallbackVerifyFails.remove(norm);
     }
 
     public Optional<String> getOtp(String email) {
@@ -152,6 +158,53 @@ public class EmailOtpStore {
         return Optional.empty();
     }
 
+    public int recordVerifyFailure(String email, Duration ttl) {
+        String norm = normalize(email);
+        if (norm.isEmpty()) {
+            return 0;
+        }
+        String key = VERIFY_FAIL_PREFIX + norm;
+
+        if (redisTemplate != null) {
+            try {
+                Long next = redisTemplate.opsForValue().increment(key);
+                redisTemplate.expire(key, ttl);
+                fallbackVerifyFails.remove(norm);
+                return next != null ? next.intValue() : 1;
+            } catch (Exception e) {
+                log.warn("Redis unavailable during recordVerifyFailure; using fallback. cause={}", e.getMessage());
+            }
+        }
+
+        Instant now = Instant.now();
+        VerifyFailEntry updated = fallbackVerifyFails.compute(norm, (k, existing) -> {
+            int nextCount = (existing != null && existing.expiresAt().isAfter(now))
+                    ? existing.count() + 1
+                    : 1;
+            return new VerifyFailEntry(nextCount, now.plus(ttl));
+        });
+        return updated.count();
+    }
+
+    /** 오입력 횟수 초과 시 코드만 즉시 폐기 (재전송 쿨다운·횟수는 유지) */
+    public void invalidateOtpOnly(String email) {
+        String norm = normalize(email);
+        if (norm.isEmpty()) {
+            return;
+        }
+        fallbackVerifyFails.remove(norm);
+        fallbackOtps.computeIfPresent(norm, (k, existing) ->
+                new OtpFallbackEntry(null, existing.sendCount(), existing.expiresAt()));
+
+        if (redisTemplate != null) {
+            try {
+                redisTemplate.delete(List.of(OTP_PREFIX + norm, VERIFY_FAIL_PREFIX + norm));
+            } catch (Exception e) {
+                log.warn("Redis unavailable during invalidateOtpOnly. cause={}", e.getMessage());
+            }
+        }
+    }
+
     public void clearOtp(String email) {
         String norm = normalize(email);
         if (norm.isEmpty()) {
@@ -159,10 +212,15 @@ public class EmailOtpStore {
         }
         fallbackOtps.remove(norm);
         fallbackCooldowns.remove(norm);
+        fallbackVerifyFails.remove(norm);
 
         if (redisTemplate != null) {
             try {
-                redisTemplate.delete(List.of(OTP_PREFIX + norm, COOLDOWN_PREFIX + norm, COUNT_PREFIX + norm));
+                redisTemplate.delete(List.of(
+                        OTP_PREFIX + norm,
+                        COOLDOWN_PREFIX + norm,
+                        COUNT_PREFIX + norm,
+                        VERIFY_FAIL_PREFIX + norm));
             } catch (Exception e) {
                 log.warn("Redis unavailable during clearOtp. cause={}", e.getMessage());
             }
