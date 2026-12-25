@@ -42,6 +42,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return {
     title: `${displayTitle} | WanderMap`,
     description: `${destination} (${dateRange}) · WanderMap에서 여행 동선과 다이어리를 확인해 보세요.`,
+    robots: {
+      index: false,
+      follow: false,
+    },
     openGraph: {
       title: displayTitle,
       description: `${destination} · ${dateRange}`,
