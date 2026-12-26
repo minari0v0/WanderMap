@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useState, useRef, useEffect } from "react"
-import { X, Check, Upload, Camera, Smile } from "lucide-react"
+import { X, Check, Upload, Camera, Smile, Compass } from "lucide-react"
 import {
   authService,
   DEFAULT_PROFILE_IMAGE,
@@ -12,6 +12,12 @@ import {
 import { UserAvatar } from "@/components/ui/user-avatar"
 import { showToast } from "@/components/ui/system-alert"
 import { uploadImageToCloudinary } from "@/lib/cloudinary"
+
+export interface ProfileEditFormProps {
+  user: UserResponse
+  onCancel: () => void
+  onSaved?: (updated: UserResponse) => void
+}
 
 export interface ProfileEditModalProps {
   isOpen: boolean
@@ -46,12 +52,13 @@ const BG_COLOR_LIST = [
   { id: "white", bg: "bg-white", border: "border-[#E2E2DA]", label: "화이트" },
 ]
 
-export function ProfileEditModal({
-  isOpen,
-  onClose,
+export function ProfileEditForm({
   user,
+  onCancel,
   onSaved,
-}: ProfileEditModalProps) {
+}: ProfileEditFormProps) {
+  const isOpen = true
+  const onClose = onCancel
   const [editNickname, setEditNickname] = useState("")
   const [editBio, setEditBio] = useState("")
   const [editProfileImg, setEditProfileImg] = useState(DEFAULT_PROFILE_IMAGE)
@@ -340,35 +347,8 @@ export function ProfileEditModal({
     : "sage"
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200"
-      onClick={onClose}
-    >
-      <div
-        className="relative w-full max-w-[470px] max-h-[90vh] overflow-y-auto custom-scrollbar rounded-[32px] border border-[#E2E2DA] bg-white p-6 sm:p-8 shadow-2xl space-y-6 animate-in zoom-in-95 duration-200 select-none"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* 모달 헤더 */}
-        <div className="flex items-center justify-between border-b border-[#E2E2DA]/80 pb-4">
-          <div>
-            <h3 className="text-xl font-extrabold tracking-tight text-[#18181B]">
-              프로필 설정
-            </h3>
-            <p className="text-sm text-[#6B6B72] mt-0.5 font-medium">
-              여행 메이트들에게 보여질 프로필을 꾸며보세요
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex size-9 items-center justify-center rounded-full bg-[#F7F7F2] hover:bg-[#E2E2DA]/60 text-[#52525B] transition cursor-pointer"
-            aria-label="닫기"
-          >
-            <X className="size-5" />
-          </button>
-        </div>
-
-        {/* 1. 닉네임 입력 & 중복 확인 */}
+    <div className="space-y-5 select-none">
+      {/* 1. 닉네임 입력 & 중복 확인 */}
         <div className="space-y-2">
           <label className="block text-sm font-bold text-[#27272A]">닉네임</label>
           <div className="flex gap-2">
@@ -425,6 +405,19 @@ export function ProfileEditModal({
               )}
             </div>
           )}
+        </div>
+
+        {/* 1-2. 한 줄 메모 */}
+        <div className="space-y-2">
+          <label className="block text-sm font-bold text-[#27272A]">한 줄 메모</label>
+          <textarea
+            rows={2}
+            maxLength={200}
+            value={editBio}
+            onChange={(e) => setEditBio(e.target.value)}
+            placeholder="나만의 여행 한 줄 메모를 남겨 보세요"
+            className="w-full resize-none rounded-2xl border border-[#E2E2DA] bg-[#F7F7F2] focus:bg-white px-4 py-3 text-sm font-medium text-[#18181B] placeholder:text-[#8A8A93] outline-none focus:border-[#1A9E7A] transition"
+          />
         </div>
 
         {/* 2. 프로필 아바타 설정 (이모지 + 배경 컬러 vs 직접 사진 업로드) */}
@@ -617,11 +610,11 @@ export function ProfileEditModal({
         </div>
 
         {/* 하단 저장 / 취소 버튼 */}
-        <div className="flex items-center gap-2.5 pt-2">
+        <div className="flex items-center gap-2.5 pt-1">
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 h-13 rounded-2xl border border-[#E2E2DA] bg-white hover:bg-[#F7F7F2] text-[15px] font-bold text-[#52525B] transition cursor-pointer"
+            className="flex-1 h-11 rounded-2xl border border-[#E2E2DA] bg-white hover:bg-[#F7F7F2] text-sm font-extrabold text-[#52525B] transition cursor-pointer"
           >
             취소
           </button>
@@ -629,10 +622,54 @@ export function ProfileEditModal({
             type="button"
             onClick={handleSave}
             disabled={isSaving || !isNicknameChecked}
-            className="flex-[1.6] h-13 rounded-2xl bg-[#1A9E7A] hover:bg-[#158063] text-[15px] font-extrabold text-white shadow-md shadow-[#1A9E7A]/20 transition disabled:opacity-40 cursor-pointer"
+            className="flex-[1.6] h-11 rounded-2xl bg-[#1A9E7A] hover:bg-[#148466] text-sm font-extrabold text-white shadow-xs transition disabled:opacity-40 cursor-pointer"
           >
             {isSaving ? "저장 중..." : "변경사항 저장"}
           </button>
+        </div>
+    </div>
+  )
+}
+
+export function ProfileEditModal({
+  isOpen,
+  onClose,
+  user,
+  onSaved,
+}: ProfileEditModalProps) {
+  if (!isOpen || !user) return null
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-[2px] animate-in fade-in duration-150"
+      onClick={onClose}
+    >
+      <div
+        className="relative w-full max-w-[470px] overflow-hidden rounded-[28px] border border-[#E2E8E5] bg-white shadow-[0_24px_60px_rgba(24,24,27,0.14)] animate-in zoom-in-95 duration-150"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* 미니멀 상단 헤더 (미니 프로필과 동일 톤) */}
+        <div className="flex items-center justify-between border-b border-[#E8EFEA] bg-[#F5FAF8] px-6 py-4">
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-xl bg-[#E2F4EC] text-[#148466]">
+              <Compass className="size-4.5" />
+            </span>
+            <span className="text-[15px] font-extrabold tracking-tight text-[#18181B]">
+              프로필 수정
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex size-8 items-center justify-center rounded-full text-[#71717A] hover:bg-white hover:text-[#18181B] transition cursor-pointer"
+            aria-label="닫기"
+          >
+            <X className="size-4.5" />
+          </button>
+        </div>
+
+        <div className="max-h-[80vh] overflow-y-auto custom-scrollbar px-6 py-6">
+          <ProfileEditForm user={user} onCancel={onClose} onSaved={onSaved} />
         </div>
       </div>
     </div>
