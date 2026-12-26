@@ -173,10 +173,9 @@ public class AuthController {
             Long currentUserId = requireCurrentUserId();
             String email = body != null && body.get("email") != null ? String.valueOf(body.get("email")) : null;
 
-            String code = authService.sendEmailVerificationCode(currentUserId, email);
+            authService.sendEmailVerificationCode(currentUserId, email);
             return ResponseEntity.ok(Map.of(
-                    "message", "인증 코드가 발송되었습니다. (유효시간 5분)",
-                    "devCode", code
+                    "message", "인증 코드가 발송되었습니다. (유효시간 5분)"
             ));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage(), "message", e.getMessage()));
@@ -196,22 +195,6 @@ public class AuthController {
                     "message", "이메일 인증이 완료되었습니다.",
                     "user", updatedUser != null ? updatedUser : Map.of()
             ));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage(), "message", e.getMessage()));
-        }
-    }
-
-    @PostMapping("/social/{provider}")
-    public ResponseEntity<?> linkSocial(
-            @PathVariable String provider,
-            @RequestBody(required = false) Map<String, Object> body
-    ) {
-        try {
-            Long currentUserId = requireCurrentUserId();
-            String oauthId = body != null && body.get("oauthId") != null ? String.valueOf(body.get("oauthId")) : null;
-
-            UserResponse response = authService.linkSocial(currentUserId, provider, oauthId);
-            return ResponseEntity.ok(response);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage(), "message", e.getMessage()));
         }

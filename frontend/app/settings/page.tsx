@@ -27,7 +27,6 @@ import {
   Car,
   TrainFront,
   Footprints,
-  Ruler,
   Map,
   Menu,
 } from "lucide-react"
@@ -118,7 +117,6 @@ export interface WanderMapAppSettings {
   defaultMapMode: "SPLIT" | "DIARY_FOCUS"
   defaultTransportMode: "TRANSIT" | "CAR" | "WALK"
   aiSchedulePace: "RELAXED" | "PACKED"
-  distanceUnit: "KM" | "MILE"
   voteNotification: boolean
   inviteNotification: boolean
   diaryReminderNotification: boolean
@@ -128,7 +126,6 @@ const DEFAULT_APP_SETTINGS: WanderMapAppSettings = {
   defaultMapMode: "SPLIT",
   defaultTransportMode: "TRANSIT",
   aiSchedulePace: "RELAXED",
-  distanceUnit: "KM",
   voteNotification: true,
   inviteNotification: true,
   diaryReminderNotification: true,
@@ -167,7 +164,6 @@ export default function SettingsPage() {
   const [isAllOtpSelected, setIsAllOtpSelected] = useState(false)
   const [timerSeconds, setTimerSeconds] = useState(300) // 5분 (300초)
   const [resendCooldown, setResendCooldown] = useState(0) // 30초 쿨다운
-  const [devIssuedCode, setDevIssuedCode] = useState<string | null>(null)
   const [showHelpHint, setShowHelpHint] = useState(false)
   const otpInputRefs = useRef<(HTMLInputElement | null)[]>([])
 
@@ -387,15 +383,12 @@ export default function SettingsPage() {
 
     setIsSendingCode(true)
     try {
-      const res = await authService.requestEmailVerification(user.id, user.email)
+      await authService.requestEmailVerification(user.id, user.email)
       setIsVerificationSent(true)
       setTimerSeconds(300)
       setResendCooldown(30)
       setOtpDigits(["", "", "", "", "", ""])
       setIsAllOtpSelected(false)
-      if (res.devCode) {
-        setDevIssuedCode(res.devCode)
-      }
       setIsVerifyModalOpen(true)
       showToast(`${user.email}(으)로 6자리 인증 코드가 전송되었습니다.`, "success")
     } catch (err: any) {
@@ -1575,7 +1568,7 @@ export default function SettingsPage() {
                         </div>
 
                         {/* 항목 3: 일정 코스 구성 밀도 */}
-                        <div className="py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+                        <div className="pt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
                           <div className="min-w-0">
                             <p className="text-[15px] font-extrabold text-[#18181B]">
                               일정 코스 구성 밀도
@@ -1609,45 +1602,6 @@ export default function SettingsPage() {
                             >
                               <Compass className="size-3.5" />
                               <span>알차게 (5~6곳)</span>
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* 항목 4: 지도 거리 표시 단위 */}
-                        <div className="pt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-                          <div className="min-w-0">
-                            <p className="text-[15px] font-extrabold text-[#18181B]">
-                              지도 거리 표시 단위
-                            </p>
-                            <p className="text-xs font-medium text-[#6B6B72] mt-0.5">
-                              지도 위 동선 거리를 표시할 기본 단위를 선택합니다
-                            </p>
-                          </div>
-
-                          <div className="inline-flex bg-[#F2F2EC] p-1 rounded-2xl shrink-0 self-start sm:self-center">
-                            <button
-                              type="button"
-                              onClick={() => updateAppSetting("distanceUnit", "KM")}
-                              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 cursor-pointer ${
-                                appSettings.distanceUnit === "KM"
-                                  ? "bg-white text-[#1A9E7A] shadow-2xs"
-                                  : "text-[#6B6B72] hover:text-[#18181B]"
-                              }`}
-                            >
-                              <Ruler className="size-3.5" />
-                              <span>킬로미터 (km)</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => updateAppSetting("distanceUnit", "MILE")}
-                              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 cursor-pointer ${
-                                appSettings.distanceUnit === "MILE"
-                                  ? "bg-white text-[#1A9E7A] shadow-2xs"
-                                  : "text-[#6B6B72] hover:text-[#18181B]"
-                              }`}
-                            >
-                              <Ruler className="size-3.5" />
-                              <span>마일 (mi)</span>
                             </button>
                           </div>
                         </div>
@@ -1993,23 +1947,6 @@ export default function SettingsPage() {
                   <p>
                     • 입력창에서 <strong>Ctrl + A</strong>를 누른 뒤 Backspace를 누르면 6자리를 한 번에 지울 수 있습니다.
                   </p>
-                  {devIssuedCode && (
-                    <div className="mt-2 pt-2 border-t border-[#E2E2DA] flex items-center justify-between">
-                      <span className="text-[#1A9E7A] font-extrabold">
-                        개발 환경 인증 코드: {devIssuedCode}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsAllOtpSelected(false)
-                          setOtpDigits(devIssuedCode.split("").slice(0, 6))
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-[#1A9E7A] text-white font-bold text-[11px] cursor-pointer"
-                      >
-                        자동 입력
-                      </button>
-                    </div>
-                  )}
                 </div>
               )}
             </div>

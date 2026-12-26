@@ -352,8 +352,8 @@ export const authService = {
   requestEmailVerification: async (
     _userId: number,
     email: string
-  ): Promise<{ message: string; devCode?: string }> => {
-    const response = await apiClient.post<{ message: string; devCode?: string }>(
+  ): Promise<{ message: string }> => {
+    const response = await apiClient.post<{ message: string }>(
       "/api/auth/email/verification-request",
       { email }
     )
@@ -378,14 +378,6 @@ export const authService = {
         authService.setSession({ ...current, emailVerified: true })
       }
     }
-    return response.data
-  },
-
-  linkSocial: async (_userId: number, provider: string, oauthId?: string): Promise<UserResponse> => {
-    const response = await apiClient.post<UserResponse>(`/api/auth/social/${provider}`, {
-      oauthId,
-    })
-    authService.setSession(response.data)
     return response.data
   },
 

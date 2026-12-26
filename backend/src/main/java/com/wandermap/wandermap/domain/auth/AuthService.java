@@ -237,6 +237,7 @@ public class AuthService {
         }
 
         user.updatePassword(passwordEncoder.encode(newPassword));
+        refreshTokenStore.deleteAllForUser(user.getId());
         return buildUserResponse(user);
     }
 
@@ -298,6 +299,7 @@ public class AuthService {
         }
 
         user.updatePassword(passwordEncoder.encode(newPassword));
+        loginAttemptStore.clear(user.getEmail());
         refreshTokenStore.deleteAllForUser(user.getId());
     }
 
@@ -374,24 +376,6 @@ public class AuthService {
     }
 
     @Transactional
-    public UserResponse linkSocial(Long userId, String provider, String oauthId) {
-        User user = getUser(userId);
-        String upperProvider = provider.toUpperCase();
-
-        if (socialAccountRepository.findByUserIdAndProvider(userId, upperProvider).isEmpty()) {
-            UserSocialAccount socialAccount = UserSocialAccount.builder()
-                    .user(user)
-                    .provider(upperProvider)
-                    .oauthId(oauthId != null && !oauthId.isBlank() ? oauthId
-                            : "linked-" + upperProvider.toLowerCase() + "-" + userId)
-                    .build();
-            socialAccountRepository.save(socialAccount);
-        }
-
-        return buildUserResponse(user);
-    }
-
-    @Transactional
     public UserResponse unlinkSocial(Long userId, String provider) {
         User user = getUser(userId);
         String upperProvider = provider.toUpperCase();
@@ -424,8 +408,8 @@ public class AuthService {
         tripMemberRepository.deleteByUser(user);
 
         // 2. 유저가 방장(createdBy)인 여행 방 처리:
-        //    - 다른 멤버가 남아 있으면 가장 먼저 합류한 멤버에게 방장 자동 위임 (일정·지출·기록 유지)
-        //    - 혼자 남은 여행 방만 하위 데이터와 함께 영구 삭제
+        // - 다른 멤버가 남아 있으면 가장 먼저 합류한 멤버에게 방장 자동 위임 (일정·지출·기록 유지)
+        // - 혼자 남은 여행 방만 하위 데이터와 함께 영구 삭제
         List<Trip> createdTrips = tripRepository.findByCreatedBy(user);
         for (Trip trip : createdTrips) {
             List<TripMember> remainingMembers = tripMemberRepository.findByTripOrderByJoinedAtAsc(trip)

@@ -28,6 +28,7 @@ public class ExpenseService {
     private static final String PAYER_SHARED = "SHARED";
     private static final String PAYER_MEMBER = "MEMBER";
     private static final String DEFAULT_CURRENCY = "KRW";
+    private static final long MAX_EXPENSE_AMOUNT = 1_000_000_000L;
     private static final Set<String> SUPPORTED_CURRENCIES = Set.of(
             "KRW", "JPY", "USD", "EUR", "TWD", "THB", "VND", "GBP", "CNY"
     );
@@ -63,8 +64,8 @@ public class ExpenseService {
         if (req.getDayNumber() == null || req.getDayNumber() < 1) {
             throw new IllegalArgumentException("유효한 일차(Day)를 입력해 주세요.");
         }
-        if (req.getAmount() == null || req.getAmount() <= 0) {
-            throw new IllegalArgumentException("지출 금액은 1원 이상이어야 합니다.");
+        if (req.getAmount() == null || req.getAmount() <= 0 || req.getAmount() > MAX_EXPENSE_AMOUNT) {
+            throw new IllegalArgumentException("지출 금액은 1 이상 10억 이하로 입력해 주세요.");
         }
 
         ItineraryPlace linkedPlace = null;
@@ -75,6 +76,10 @@ public class ExpenseService {
         Integer resolvedDayNumber = (linkedPlace != null && linkedPlace.getDay() != null)
                 ? linkedPlace.getDay().getDayNumber()
                 : req.getDayNumber();
+        int maxDays = computeTotalDays(trip);
+        if (resolvedDayNumber < 1 || resolvedDayNumber > maxDays) {
+            throw new IllegalArgumentException("여행 기간(1~" + maxDays + "일차) 내의 일차를 선택해 주세요.");
+        }
         String resolvedTitle = resolveExpenseTitle(linkedPlace, req.getTitle());
         String currency = normalizeCurrency(req.getCurrency());
         PayerInfo payer = resolvePayer(trip, req.getPayerType(), req.getPayerUserId(), req.getPayerName());
@@ -140,8 +145,8 @@ public class ExpenseService {
         }
 
         if (req.getAmount() != null) {
-            if (req.getAmount() <= 0) {
-                throw new IllegalArgumentException("지출 금액은 1원 이상이어야 합니다.");
+            if (req.getAmount() <= 0 || req.getAmount() > MAX_EXPENSE_AMOUNT) {
+                throw new IllegalArgumentException("지출 금액은 1 이상 10억 이하로 입력해 주세요.");
             }
             expense.updateAmount(req.getAmount());
         }
@@ -152,7 +157,10 @@ public class ExpenseService {
 
         if (req.getPayerType() != null || req.getPayerUserId() != null || req.getPayerName() != null) {
             String nextType = req.getPayerType() != null ? req.getPayerType() : expense.getPayerType();
-            PayerInfo payer = resolvePayer(trip, nextType, req.getPayerUserId(), req.getPayerName());
+            String fallbackName = (req.getPayerUserId() == null && req.getPayerName() == null)
+                    ? expense.getPayerName()
+                    : req.getPayerName();
+            PayerInfo payer = resolvePayer(trip, nextType, req.getPayerUserId(), fallbackName);
             expense.updatePayer(payer.payerType, payer.payerUser, payer.payerName);
         }
 
@@ -260,11 +268,15 @@ public class ExpenseService {
         return new PayerInfo(payerType, payerUser, payerName);
     }
 
-    private TripExpenseSummaryResponse buildSummaryResponse(Trip trip, List<TripExpense> expenses) {
+    private int computeTotalDays(Trip trip) {
         LocalDate start = trip.getStartDate() != null ? trip.getStartDate() : LocalDate.now();
         LocalDate end = trip.getEndDate() != null ? trip.getEndDate() : start;
         long rawDays = ChronoUnit.DAYS.between(start, end) + 1;
-        int totalDays = (int) Math.max(1, Math.min(30, rawDays));
+        return (int) Math.max(1, Math.min(30, rawDays));
+    }
+
+    private TripExpenseSummaryResponse buildSummaryResponse(Trip trip, List<TripExpense> expenses) {
+        int totalDays = computeTotalDays(trip);
 
         Set<Integer> dayNumbers = new TreeSet<>();
         for (int i = 1; i <= totalDays; i++) {

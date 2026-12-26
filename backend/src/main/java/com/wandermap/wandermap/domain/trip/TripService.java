@@ -81,15 +81,22 @@ public class TripService {
         Trip trip = tripRepository.findByInviteCode(inviteCode)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 초대 코드입니다: " + inviteCode));
 
-        // 중복 참여 체크
-        if (!tripMemberRepository.existsByTripAndUser(trip, user)) {
-            TripMember newMember = TripMember.builder()
-                    .trip(trip)
-                    .user(user)
-                    .role(TripRole.MEMBER)
-                    .build();
-            tripMemberRepository.save(newMember);
+        // 이미 참여 중인 멤버면 그대로 반환 (불필요한 리비전 증가 방지)
+        if (tripMemberRepository.existsByTripAndUser(trip, user)) {
+            tripInviteCacheStore.cache(trip.getInviteCode(), trip.getId());
+            return toTripResponseWithPreferences(trip, tripMemberRepository.findByTrip(trip));
         }
+
+        if (trip.getStatus() == TripStatus.COMPLETED) {
+            throw new IllegalArgumentException("이미 완료된 여행에는 새로 참여할 수 없습니다.");
+        }
+
+        TripMember newMember = TripMember.builder()
+                .trip(trip)
+                .user(user)
+                .role(TripRole.MEMBER)
+                .build();
+        tripMemberRepository.save(newMember);
         tripInviteCacheStore.cache(trip.getInviteCode(), trip.getId());
         tripRevisionService.bump(trip.getId());
 

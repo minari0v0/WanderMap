@@ -255,12 +255,15 @@ public class ItineraryService {
         Trip trip = tripAccessGuard.requireMember(tripId, req.getUserId());
         User user = requireAuthenticatedUser(req.getUserId());
         List<ItineraryDay> days = ensureItineraryDays(trip);
-        int targetDayNumber = req.getDayNumber() != null && req.getDayNumber() >= 1 ? req.getDayNumber() : 1;
+        int targetDayNumber = req.getDayNumber() != null ? req.getDayNumber() : 1;
+        if (targetDayNumber < 1 || targetDayNumber > days.size()) {
+            throw new IllegalArgumentException("여행 기간(1~" + days.size() + "일차) 내의 일차를 선택해 주세요.");
+        }
 
         ItineraryDay targetDay = days.stream()
                 .filter(d -> d.getDayNumber() == targetDayNumber)
                 .findFirst()
-                .orElseGet(() -> days.get(0));
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 일차입니다: Day " + targetDayNumber));
 
         Place place = resolveOrCreatePlace(
                 req.getGooglePlaceId(),
