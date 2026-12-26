@@ -760,35 +760,22 @@ export default function SettingsPage() {
           <div className="grid grid-cols-1 xl:grid-cols-[300px_minmax(0,1fr)] gap-6 w-full items-start">
             {/* 좌측 칼럼: 프로필 카드 & 메뉴 */}
             <div className="w-full flex flex-col gap-4">
-              {/* [모바일/태블릿 전용] 컴팩트 프로필 카드 (뱃지 및 한 줄 소개 제거) */}
-              <div className="xl:hidden bg-white rounded-[26px] p-5 border border-[#E2E2DA] shadow-xs flex items-center justify-between gap-4">
-                <div
-                  onClick={handleOpenProfileEdit}
-                  className="flex items-center gap-3.5 min-w-0 cursor-pointer"
-                >
-                  <UserAvatar
-                    profileImage={user.profileImage}
-                    nickname={user.nickname}
-                    size="lg"
-                    className="border-2 border-white shadow-sm ring-1 ring-[#E2E2DA]"
-                  />
-                  <div className="min-w-0">
-                    <h2 className="text-base font-extrabold text-[#18181B] truncate mb-0.5">
-                      {user.nickname}
-                    </h2>
-                    <p className="text-xs font-semibold text-[#6B6B72] truncate">
-                      {getDisplayAccountLabel(user)}
-                    </p>
-                  </div>
+              {/* [모바일/태블릿 전용] 컴팩트 프로필 카드 */}
+              <div className="xl:hidden bg-white rounded-[26px] p-5 border border-[#E2E2DA] shadow-xs flex items-center gap-3.5">
+                <UserAvatar
+                  profileImage={user.profileImage}
+                  nickname={user.nickname}
+                  size="lg"
+                  className="border-2 border-white shadow-sm ring-1 ring-[#E2E2DA] shrink-0"
+                />
+                <div className="min-w-0">
+                  <h2 className="text-base font-extrabold text-[#18181B] truncate mb-0.5">
+                    {user.nickname}
+                  </h2>
+                  <p className="text-xs font-semibold text-[#6B6B72] truncate">
+                    {getDisplayAccountLabel(user)}
+                  </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleOpenProfileEdit}
-                  className="px-3.5 py-2 rounded-xl bg-[#F7F7F2] hover:bg-[#E2E2DA]/70 text-xs font-bold text-[#27272A] flex items-center gap-1.5 shrink-0 transition cursor-pointer"
-                >
-                  <Edit3 className="size-3.5 text-[#1A9E7A]" />
-                  <span>수정</span>
-                </button>
               </div>
 
               {/* [모바일/태블릿 전용] Segmented 탭바 */}
@@ -831,26 +818,15 @@ export default function SettingsPage() {
                 </button>
               </div>
 
-              {/* [데스크톱 전용] 프로필 카드 (여행 플래너 뱃지 & 한 줄 소개 제거, 깔끔한 닉네임+이메일 구성) */}
+              {/* [데스크톱 전용] 프로필 카드 */}
               <div className="hidden xl:flex bg-white rounded-[30px] p-7 border border-[#E2E2DA] shadow-xs flex-col items-center text-center gap-3.5 relative overflow-hidden">
                 <div className="absolute -top-10 -right-10 size-36 bg-[#1A9E7A]/8 rounded-full blur-2xl pointer-events-none" />
-
-                <button
-                  type="button"
-                  onClick={handleOpenProfileEdit}
-                  className="absolute top-5 right-5 px-3 py-1.5 rounded-xl bg-[#F7F7F2] hover:bg-[#E2E2DA]/70 active:scale-95 text-[#27272A] font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Edit3 className="size-3.5 text-[#1A9E7A]" />
-                  <span>수정</span>
-                </button>
 
                 <UserAvatar
                   profileImage={user.profileImage}
                   nickname={user.nickname}
                   size="xl"
-                  onClick={handleOpenProfileEdit}
-                  title="클릭하여 프로필 아바타 및 닉네임 수정"
-                  className="border-4 border-white shadow-md ring-1 ring-[#E2E2DA] hover:scale-105 transition-transform cursor-pointer"
+                  className="border-4 border-white shadow-md ring-1 ring-[#E2E2DA]"
                 />
 
                 <div className="w-full flex flex-col items-center">
@@ -1038,14 +1014,6 @@ export default function SettingsPage() {
                             로그인 계정 및 프로필 정보를 확인하고 수정할 수 있습니다
                           </p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={handleOpenProfileEdit}
-                          className="px-4 py-2.5 rounded-2xl bg-[#EDFAF4] hover:bg-[#D9F5E8] text-[#1A9E7A] font-extrabold text-sm transition flex items-center gap-1.5 cursor-pointer shrink-0"
-                        >
-                          <Edit3 className="size-4" />
-                          <span>프로필 설정</span>
-                        </button>
                       </div>
 
                       {/* 이메일 주소 */}
@@ -1100,9 +1068,10 @@ export default function SettingsPage() {
                         <button
                           type="button"
                           onClick={handleOpenProfileEdit}
-                          className="px-3.5 py-2 rounded-xl border border-[#E2E2DA] bg-white hover:border-[#1A9E7A] hover:text-[#1A9E7A] text-xs font-bold text-[#27272A] transition shrink-0 cursor-pointer"
+                          className="px-3.5 py-2 rounded-xl border border-[#E2E2DA] bg-white hover:border-[#1A9E7A] hover:text-[#1A9E7A] text-xs font-extrabold text-[#27272A] transition shrink-0 whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5"
                         >
-                          아바타 · 닉네임 변경
+                          <Edit3 className="size-3.5 text-[#1A9E7A]" />
+                          <span>프로필 수정</span>
                         </button>
                       </div>
                     </div>
