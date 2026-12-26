@@ -681,7 +681,7 @@ export default function SettingsPage() {
   const handleConfirmWithdraw = () => {
     if (!user) return
     showConfirm(
-      "회원 탈퇴 시 모든 여행 일정과 기록이 영구 삭제되며 복구할 수 없습니다. 계속하시겠습니까?",
+      "계정·프로필·취향 및 혼자 남은 여행은 영구 삭제되며 복구할 수 없습니다.\n다른 멤버가 함께 있는 여행은 방장이 자동 위임되어 일정과 기록이 유지됩니다.",
       async () => {
         try {
           await authService.withdraw(user.id)
@@ -1456,7 +1456,7 @@ export default function SettingsPage() {
                             회원 탈퇴
                           </h3>
                           <p className="text-xs sm:text-sm text-[#6B6B72] mt-1 font-medium leading-relaxed break-keep">
-                            탈퇴 시 계정 정보와 직접 만든 여행 일정, 사진 · 다이어리 기록 및 소셜 연동 정보가 모두 영구 삭제되며 복구할 수 없습니다.
+                            계정 정보와 혼자 남은 여행은 영구 삭제되며, 동행자가 있는 여행은 방장이 자동 위임돼요.
                           </p>
                         </div>
                       </div>

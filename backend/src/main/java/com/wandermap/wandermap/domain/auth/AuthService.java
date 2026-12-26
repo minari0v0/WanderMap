@@ -12,6 +12,8 @@ import com.wandermap.wandermap.domain.trip.TripInviteCacheStore;
 import com.wandermap.wandermap.domain.trip.TripMember;
 import com.wandermap.wandermap.domain.trip.TripMemberRepository;
 import com.wandermap.wandermap.domain.trip.TripRepository;
+import com.wandermap.wandermap.domain.trip.TripRevisionService;
+import com.wandermap.wandermap.domain.trip.TripRole;
 import com.wandermap.wandermap.global.security.RefreshTokenStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -41,6 +43,7 @@ public class AuthService {
     private final ItineraryPlaceRepository itineraryPlaceRepository;
     private final PlaceVoteRepository placeVoteRepository;
     private final TripInviteCacheStore tripInviteCacheStore;
+    private final TripRevisionService tripRevisionService;
     private final EmailOtpStore emailOtpStore;
     private final LoginAttemptStore loginAttemptStore;
     private final PasswordResetTokenStore passwordResetTokenStore;
@@ -416,11 +419,29 @@ public class AuthService {
         userTravelPreferenceRepository.deleteByUserId(userId);
         tripExpenseRepository.clearPayerUserByUserId(userId);
         tripExpenseRepository.clearCreatedByByUserId(userId);
+        // bulk UPDATE 이후 영속성 컨텍스트가 초기화되므로 managed User를 다시 조회
+        user = getUser(userId);
         tripMemberRepository.deleteByUser(user);
 
-        // 2. 유저가 생성한 여정 방 및 해당 방의 하위 데이터 정리
+        // 2. 유저가 방장(createdBy)인 여행 방 처리:
+        //    - 다른 멤버가 남아 있으면 가장 먼저 합류한 멤버에게 방장 자동 위임 (일정·지출·기록 유지)
+        //    - 혼자 남은 여행 방만 하위 데이터와 함께 영구 삭제
         List<Trip> createdTrips = tripRepository.findByCreatedBy(user);
         for (Trip trip : createdTrips) {
+            List<TripMember> remainingMembers = tripMemberRepository.findByTripOrderByJoinedAtAsc(trip)
+                    .stream()
+                    .filter(m -> m.getUser() != null && !Objects.equals(m.getUser().getId(), userId))
+                    .toList();
+
+            if (!remainingMembers.isEmpty()) {
+                TripMember nextOwner = remainingMembers.get(0);
+                nextOwner.updateRole(TripRole.OWNER);
+                trip.transferOwner(nextOwner.getUser());
+                tripRevisionService.bump(trip.getId());
+                continue;
+            }
+
+            tripExpenseRepository.deleteByTripId(trip.getId());
             List<ItineraryDay> days = itineraryDayRepository.findByTripIdOrderByDayNumberAsc(trip.getId());
             if (!days.isEmpty()) {
                 List<Long> dayIds = days.stream().map(ItineraryDay::getId).toList();
@@ -432,15 +453,15 @@ public class AuthService {
                 }
                 itineraryDayRepository.deleteAll(days);
             }
-            tripExpenseRepository.deleteByTripId(trip.getId());
             tripMemberRepository.deleteByTrip(trip);
             tripInviteCacheStore.evict(trip.getInviteCode());
             tripRepository.delete(trip);
         }
 
-        // 3. 소셜 연동, 이메일 인증 내역, 리프레시 토큰 및 계정 영구 삭제
+        // 3. 소셜 연동, 이메일 인증 내역, 로그인 실패 카운트, 리프레시 토큰 및 계정 영구 삭제
         socialAccountRepository.deleteByUserId(userId);
         emailOtpStore.clearOtp(user.getEmail());
+        loginAttemptStore.clear(user.getEmail());
         emailVerificationRepository.deleteByEmail(user.getEmail());
         userRepository.delete(user);
         refreshTokenStore.deleteAllForUser(userId);

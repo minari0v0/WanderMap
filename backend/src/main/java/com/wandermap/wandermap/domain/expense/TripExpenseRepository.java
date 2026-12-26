@@ -14,11 +14,11 @@ public interface TripExpenseRepository extends JpaRepository<TripExpense, Long> 
 
     void deleteByTripId(Long tripId);
 
-    @Modifying
-    @Query("UPDATE TripExpense e SET e.payerUser = null WHERE e.payerUser.id = :userId")
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE TripExpense e SET e.payerUser = null, e.payerName = '탈퇴한 계정' WHERE e.payerUser.id = :userId")
     void clearPayerUserByUserId(@Param("userId") Long userId);
 
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE TripExpense e SET e.createdBy = null WHERE e.createdBy.id = :userId")
     void clearCreatedByByUserId(@Param("userId") Long userId);
 
