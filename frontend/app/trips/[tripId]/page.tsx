@@ -40,21 +40,21 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       : "여행 동선 & 다이어리"
 
   return {
-    title: `${displayTitle} | WanderMap`,
-    description: `${destination} (${dateRange}) · WanderMap에서 여행 동선과 다이어리를 확인해 보세요.`,
+    title: `‘${displayTitle}’에 초대되었어요 | WanderMap`,
+    description: `${destination} (${dateRange}) · WanderMap에서 함께 여행 일정을 확인해 보세요.`,
     robots: {
       index: false,
       follow: false,
     },
     openGraph: {
-      title: displayTitle,
+      title: `‘${displayTitle}’에 초대되었어요`,
       description: `${destination} · ${dateRange}`,
       siteName: "WanderMap",
       type: "website",
     },
     twitter: {
       card: "summary_large_image",
-      title: displayTitle,
+      title: `‘${displayTitle}’에 초대되었어요`,
       description: `${destination} · ${dateRange}`,
     },
   }

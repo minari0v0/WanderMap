@@ -1,16 +1,22 @@
 import { ImageResponse } from "next/og"
+import { loadKoreanOgFont } from "@/lib/og-font"
 
-export const alt = "WanderMap 여행 일정 미리보기"
+export const alt = "WanderMap 여행 초대"
 export const size = {
   width: 1200,
   height: 630,
 }
 export const contentType = "image/png"
 
-function truncateTitle(title: string, maxLen = 22): string {
-  const clean = (title || "우리들의 여행 일정").trim()
-  if (clean.length <= maxLen) return clean
-  return `${clean.slice(0, maxLen)}...`
+function formatOgTitle(title: string, maxLen = 24): string {
+  // Satori는 컬러 이모지를 두부(□)로 렌더링할 수 있어 OG 이미지에서는 텍스트만 깔끔하게 추출
+  const clean = (title || "우리들의 여행")
+    .replace(/\p{Extended_Pictographic}/gu, "")
+    .replace(/\s+/g, " ")
+    .trim()
+  const safe = clean || "우리들의 여행"
+  if (safe.length <= maxLen) return safe
+  return `${safe.slice(0, maxLen)}…`
 }
 
 export default async function OpengraphImage({
@@ -22,9 +28,9 @@ export default async function OpengraphImage({
   const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"
   const isNumeric = /^\d+$/.test(tripId)
 
-  let tripTitle = "함께 만드는 여행 일정"
-  let destination = "WanderMap"
-  let dateLabel = "여행 동선 플래너 & 다이어리"
+  let tripTitle = "함께 만드는 여행"
+  let destination = ""
+  let dateLabel = "함께 동선과 기록을 만들어 보세요"
 
   if (!isNumeric) {
     try {
@@ -42,7 +48,13 @@ export default async function OpengraphImage({
     } catch {}
   }
 
-  const displayTitle = truncateTitle(tripTitle, 22)
+  const displayTitle = formatOgTitle(tripTitle, 24)
+  const titleFontSize = displayTitle.length > 14 ? "38px" : "48px"
+  const inviteSubline = "여행에 초대되었어요"
+  const fontData = await loadKoreanOgFont(
+    `WanderMap ${destination} ${displayTitle} ${inviteSubline} ${dateLabel}`,
+    700
+  )
 
   return new ImageResponse(
     (
@@ -52,40 +64,42 @@ export default async function OpengraphImage({
           height: "100%",
           display: "flex",
           flexDirection: "column",
-          justifyContent: "space-between",
+          alignItems: "center",
+          justifyContent: "center",
           padding: "56px 72px",
-          background: "linear-gradient(135deg, #F7F7F2 0%, #EDFAF4 100%)",
-          fontFamily: "sans-serif",
+          background: "linear-gradient(135deg, #F8FAF8 0%, #E7F7F0 55%, #F4F9F6 100%)",
+          fontFamily: fontData ? "NotoSansKR, sans-serif" : "sans-serif",
+          gap: "28px",
         }}
       >
-        {/* 상단: 원더맵 로고 배지 */}
+        {/* 상단: 미니 WanderMap 브랜드 배지 */}
         <div
           style={{
             display: "flex",
             alignItems: "center",
-            gap: "14px",
+            gap: "10px",
           }}
         >
           <div
             style={{
-              width: "48px",
-              height: "48px",
-              borderRadius: "24px 24px 24px 6px",
+              width: "36px",
+              height: "36px",
+              borderRadius: "18px 18px 18px 5px",
               background: "#1A9E7A",
               color: "#FFFFFF",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              fontSize: "24px",
-              fontWeight: 900,
+              fontSize: "19px",
+              fontWeight: 800,
             }}
           >
             W
           </div>
           <span
             style={{
-              fontSize: "28px",
-              fontWeight: 900,
+              fontSize: "24px",
+              fontWeight: 800,
               color: "#18181B",
               letterSpacing: "-0.02em",
             }}
@@ -94,9 +108,11 @@ export default async function OpengraphImage({
           </span>
         </div>
 
-        {/* 정중앙: 여행 일정 제목 (길어지면 ... 처리) */}
+        {/* 정중앙: 초대 카드 */}
         <div
           style={{
+            width: "100%",
+            maxWidth: "980px",
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
@@ -104,69 +120,80 @@ export default async function OpengraphImage({
             textAlign: "center",
             background: "#FFFFFF",
             borderRadius: "36px",
-            border: "2px solid #E2E2DA",
+            border: "2px solid #DCEAE4",
             padding: "56px 48px",
-            boxShadow: "0 20px 45px rgba(24, 24, 27, 0.06)",
+            boxShadow: "0 20px 48px rgba(20, 132, 102, 0.08)",
+            gap: "18px",
           }}
         >
+          {destination ? (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                padding: "8px 22px",
+                borderRadius: "999px",
+                background: "#EDFAF4",
+                color: "#148466",
+                fontSize: "22px",
+                fontWeight: 700,
+              }}
+            >
+              {destination}
+            </div>
+          ) : null}
+
           <div
             style={{
-              display: "flex",
-              alignItems: "center",
-              padding: "8px 20px",
-              borderRadius: "999px",
-              background: "#EDFAF4",
-              color: "#1A9E7A",
-              fontSize: "22px",
+              fontSize: titleFontSize,
               fontWeight: 800,
-              marginBottom: "20px",
-            }}
-          >
-            {destination}
-          </div>
-          <div
-            style={{
-              fontSize: "54px",
-              fontWeight: 900,
               color: "#18181B",
-              lineHeight: 1.2,
-              maxWidth: "920px",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
+              lineHeight: 1.25,
+              letterSpacing: "-0.02em",
+              maxWidth: "880px",
             }}
           >
             {displayTitle}
           </div>
+
           <div
             style={{
-              marginTop: "18px",
-              fontSize: "24px",
+              fontSize: "28px",
+              fontWeight: 700,
+              color: "#148466",
+              letterSpacing: "-0.01em",
+            }}
+          >
+            {inviteSubline}
+          </div>
+
+          <div
+            style={{
+              marginTop: "4px",
+              fontSize: "21px",
               fontWeight: 600,
-              color: "#6B6B72",
+              color: "#6B7280",
             }}
           >
             {dateLabel}
           </div>
         </div>
-
-        {/* 하단 캡션 */}
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "center",
-            fontSize: "20px",
-            fontWeight: 700,
-            color: "#1A9E7A",
-          }}
-        >
-          여행 동선 플래너 & 여행 다이어리
-        </div>
       </div>
     ),
     {
       ...size,
+      ...(fontData
+        ? {
+            fonts: [
+              {
+                name: "NotoSansKR",
+                data: fontData,
+                weight: 700,
+                style: "normal" as const,
+              },
+            ],
+          }
+        : {}),
     }
   )
 }
-
