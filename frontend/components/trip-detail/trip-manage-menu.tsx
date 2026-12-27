@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import {
   CheckCircle2,
   LogOut,
@@ -33,25 +34,56 @@ export function TripManageMenu({
   const [isOpen, setIsOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const buttonRef = useRef<HTMLButtonElement | null>(null)
+  const dropdownRef = useRef<HTMLDivElement | null>(null)
+
+  const computeMenuPosition = () => {
+    const rect = buttonRef.current?.getBoundingClientRect()
+    if (!rect || typeof window === "undefined") return
+    const menuWidth = 176 // w-44
+    const estimatedHeight = 170
+    let left = align === "left" ? rect.left : rect.right - menuWidth
+    left = Math.max(8, Math.min(left, window.innerWidth - menuWidth - 8))
+    const openUpward = rect.bottom + estimatedHeight + 12 > window.innerHeight
+    const top = openUpward
+      ? Math.max(8, rect.top - estimatedHeight - 6)
+      : rect.bottom + 6
+    setMenuPos({ top, left })
+  }
 
   useEffect(() => {
     if (!isOpen) return
+    computeMenuPosition()
     function handleOutside(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setIsOpen(false)
+      const target = e.target as Node
+      if (
+        menuRef.current?.contains(target) ||
+        dropdownRef.current?.contains(target)
+      ) {
+        return
       }
+      setIsOpen(false)
     }
     function handleEsc(e: KeyboardEvent) {
       if (e.key === "Escape") setIsOpen(false)
     }
+    function handleViewportChange() {
+      setIsOpen(false)
+    }
     document.addEventListener("mousedown", handleOutside)
     window.addEventListener("keydown", handleEsc)
+    window.addEventListener("resize", handleViewportChange)
+    window.addEventListener("scroll", handleViewportChange, true)
     return () => {
       document.removeEventListener("mousedown", handleOutside)
       window.removeEventListener("keydown", handleEsc)
+      window.removeEventListener("resize", handleViewportChange)
+      window.removeEventListener("scroll", handleViewportChange, true)
     }
-  }, [isOpen])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, align])
 
   const members = trip.members || []
   const isOwner =
@@ -175,10 +207,12 @@ export function TripManageMenu({
         onClick={(e) => e.stopPropagation()}
       >
         <button
+          ref={buttonRef}
           type="button"
           disabled={busy}
           onClick={(e) => {
             e.stopPropagation()
+            if (!isOpen) computeMenuPosition()
             setIsOpen((prev) => !prev)
           }}
           aria-label="여행 관리 메뉴"
@@ -191,72 +225,77 @@ export function TripManageMenu({
           <MoreHorizontal className="size-4" />
         </button>
 
-        {isOpen && (
-          <div
-            className={`absolute top-full mt-1.5 z-50 w-44 rounded-2xl border border-[#E2E2DA] bg-white p-1.5 shadow-xl ${
-              align === "left" ? "left-0" : "right-0"
-            }`}
-          >
-            {isOwner && (
-              <>
+        {isOpen &&
+          menuPos &&
+          typeof document !== "undefined" &&
+          createPortal(
+            <div
+              ref={dropdownRef}
+              onClick={(e) => e.stopPropagation()}
+              style={{ top: menuPos.top, left: menuPos.left }}
+              className="fixed z-[120] w-44 rounded-2xl border border-[#E2E2DA] bg-white p-1.5 shadow-xl animate-in fade-in zoom-in-95 duration-100"
+            >
+              {isOwner && (
+                <>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setIsOpen(false)
+                      setIsSettingsOpen(true)
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-[#27272A] hover:bg-[#F4F4F0] transition cursor-pointer"
+                  >
+                    <Settings className="size-3.5 text-[#52525B]" />
+                    <span>여행 설정</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleToggleStatus}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-[#27272A] hover:bg-[#F4F4F0] transition cursor-pointer"
+                  >
+                    {isCompleted ? (
+                      <>
+                        <RotateCcw className="size-3.5 text-[#52525B]" />
+                        <span>계획 중으로 변경</span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="size-3.5 text-[#1A9E7A]" />
+                        <span>여행 완료 처리</span>
+                      </>
+                    )}
+                  </button>
+                </>
+              )}
+
+              {canLeave && (
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setIsOpen(false)
-                    setIsSettingsOpen(true)
-                  }}
+                  onClick={handleLeaveClick}
                   className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-[#27272A] hover:bg-[#F4F4F0] transition cursor-pointer"
                 >
-                  <Settings className="size-3.5 text-[#52525B]" />
-                  <span>여행 설정</span>
+                  <LogOut className="size-3.5 text-[#52525B]" />
+                  <span>여행 나가기</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={handleToggleStatus}
-                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-[#27272A] hover:bg-[#F4F4F0] transition cursor-pointer"
-                >
-                  {isCompleted ? (
-                    <>
-                      <RotateCcw className="size-3.5 text-[#52525B]" />
-                      <span>계획 중으로 변경</span>
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="size-3.5 text-[#1A9E7A]" />
-                      <span>여행 완료 처리</span>
-                    </>
-                  )}
-                </button>
-              </>
-            )}
+              )}
 
-            {canLeave && (
-              <button
-                type="button"
-                onClick={handleLeaveClick}
-                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-[#27272A] hover:bg-[#F4F4F0] transition cursor-pointer"
-              >
-                <LogOut className="size-3.5 text-[#52525B]" />
-                <span>여행 나가기</span>
-              </button>
-            )}
-
-            {isOwner && (
-              <>
-                <div className="my-1 h-px bg-[#EFEFE9]" />
-                <button
-                  type="button"
-                  onClick={handleDeleteClick}
-                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                >
-                  <Trash2 className="size-3.5" />
-                  <span>여행 삭제</span>
-                </button>
-              </>
-            )}
-          </div>
-        )}
+              {isOwner && (
+                <>
+                  <div className="my-1 h-px bg-[#EFEFE9]" />
+                  <button
+                    type="button"
+                    onClick={handleDeleteClick}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                  >
+                    <Trash2 className="size-3.5" />
+                    <span>여행 삭제</span>
+                  </button>
+                </>
+              )}
+            </div>,
+            document.body
+          )}
       </div>
 
       {isOwner && (
