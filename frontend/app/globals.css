@@ -186,7 +186,9 @@
 }
 
 :root {
+  --font-record-batang: 'Gowun Batang';
   --font-record-maru: 'MaruBuri';
+  --font-record-dodum: 'Gowun Dodum';
 }
 
 /* 기록 폰트 분기 (UI는 SUIT 유지, 기록/메모 본문만 적용) */
