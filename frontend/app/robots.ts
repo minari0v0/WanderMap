@@ -1,26 +1,14 @@
 import type { MetadataRoute } from "next"
 
 /**
- * 검색엔진은 로그인 전 랜딩 페이지('/')만 수집할 수 있고,
- * 여행 공유 링크·설정·로그인 등 나머지 모든 경로는 수집을 차단한다.
+ * 페이지 경로의 검색 색인 차단은 X-Robots-Tag 헤더와 metadata robots(noindex)로 처리하므로
+ * robots.txt에서는 크롤러가 noindex 지시를 읽을 수 있도록 API 경로만 차단한다.
  */
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
       userAgent: "*",
-      allow: "/$",
-      disallow: [
-        "/trips",
-        "/join",
-        "/settings",
-        "/mypage",
-        "/dashboard",
-        "/login",
-        "/reset-password",
-        "/signup",
-        "/auth",
-        "/api",
-      ],
+      disallow: "/api",
     },
   }
 }
