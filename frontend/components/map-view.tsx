@@ -747,7 +747,7 @@ export function MapView({
   return (
     <section
       aria-label="동선 지도"
-      className="relative h-full w-full overflow-hidden bg-map select-none"
+      className="relative isolate h-full w-full overflow-hidden bg-map select-none"
     >
       {/* 실제 Google Maps 캔버스 */}
       <div

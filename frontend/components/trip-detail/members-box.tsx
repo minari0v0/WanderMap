@@ -1,6 +1,7 @@
 "use client"
 
-import React, { useState, useRef, useEffect } from "react"
+import React, { useState, useRef, useEffect, useCallback } from "react"
+import { createPortal } from "react-dom"
 import { useRouter } from "next/navigation"
 import { Users, Link2, Check, ChevronDown, ArrowRight, Edit3 } from "lucide-react"
 import { UserAvatar } from "@/components/ui/user-avatar"
@@ -115,6 +116,39 @@ export function MembersBox({
     return validInvite || String(tripId)
   })
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const popoverRef = useRef<HTMLDivElement | null>(null)
+  const [isMobileViewport, setIsMobileViewport] = useState(false)
+  const [portalPos, setPortalPos] = useState<{
+    top: number
+    right: number
+    maxHeight: number
+  } | null>(null)
+
+  const computePortalPosition = useCallback(() => {
+    if (typeof window === "undefined") return
+    const mobile = window.innerWidth < 1024
+    setIsMobileViewport(mobile)
+    if (!mobile || !containerRef.current) {
+      setPortalPos(null)
+      return
+    }
+    const rect = containerRef.current.getBoundingClientRect()
+    const top = Math.max(12, Math.round(rect.bottom + 10))
+    const right = Math.max(12, Math.round(window.innerWidth - rect.right))
+    const maxHeight = Math.max(240, Math.round(window.innerHeight - top - 16))
+    setPortalPos({ top, right, maxHeight })
+  }, [])
+
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const handleResize = () => {
+      setIsMobileViewport(window.innerWidth < 1024)
+      if (isOpen) computePortalPosition()
+    }
+    handleResize()
+    window.addEventListener("resize", handleResize)
+    return () => window.removeEventListener("resize", handleResize)
+  }, [isOpen, computePortalPosition])
 
   useEffect(() => {
     const validInvite =
@@ -139,13 +173,20 @@ export function MembersBox({
     }
   }, [inviteCode, tripId])
 
-  // 바깥 영역 클릭 또는 ESC 키 입력 시 드롭다운 닫기
+  // 바깥 영역 클릭 또는 ESC 키 입력 시 드롭다운 닫기 (모바일 포털 내부 포함)
   useEffect(() => {
+    if (!isOpen) return
+    computePortalPosition()
     function handleClickOutside(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false)
-        setSelectedMemberId(null)
+      const target = e.target as Node
+      if (
+        containerRef.current?.contains(target) ||
+        popoverRef.current?.contains(target)
+      ) {
+        return
       }
+      setIsOpen(false)
+      setSelectedMemberId(null)
     }
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
@@ -153,15 +194,13 @@ export function MembersBox({
         setSelectedMemberId(null)
       }
     }
-    if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside)
-      window.addEventListener("keydown", handleKeyDown)
-    }
+    document.addEventListener("mousedown", handleClickOutside)
+    window.addEventListener("keydown", handleKeyDown)
     return () => {
       document.removeEventListener("mousedown", handleClickOutside)
       window.removeEventListener("keydown", handleKeyDown)
     }
-  }, [isOpen])
+  }, [isOpen, computePortalPosition])
 
   // 실제 로그인한 내 계정 정보(프로필 이미지, 이메일)를 멤버 목록에 실시간 동기화
   const rawMembers: Member[] =
@@ -363,27 +402,44 @@ export function MembersBox({
         <span>공유</span>
       </button>
 
-      {/* 4. 클릭 시 열리는 함께하는 멤버 단일 리스트 팝오버 (접속 중 멤버 상단 정렬 + 초록 점 표시) */}
-      {isOpen && (
-        <div className="absolute right-0 top-full mt-2.5 z-50 w-[320px] sm:w-[350px] rounded-2xl border border-[#E2E2DA] bg-white shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 text-[#18181B]">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-[#E2E2DA] bg-[#FBFBF9]">
-            <div className="flex items-center gap-2">
-              <span className="text-xs sm:text-sm font-extrabold text-[#18181B]">
-                함께하는 멤버
-              </span>
-              <span className="rounded-lg bg-[#F4F4F0] px-2 py-0.5 text-xs font-extrabold text-[#52525B]">
-                {displayMembers.length}명
-              </span>
+      {/* 4. 클릭 시 열리는 함께하는 멤버 단일 리스트 팝오버 (모바일은 Portal로 바텀시트 위에 렌더링, 멤버 목록만 스크롤) */}
+      {isOpen && (() => {
+        const popoverCard = (
+          <div
+            ref={popoverRef}
+            style={
+              isMobileViewport && portalPos
+                ? {
+                    top: portalPos.top,
+                    right: portalPos.right,
+                    maxHeight: portalPos.maxHeight,
+                  }
+                : undefined
+            }
+            className={
+              isMobileViewport && portalPos
+                ? "fixed z-[120] w-[min(340px,calc(100vw-24px))] flex flex-col rounded-2xl border border-[#E2E2DA] bg-white shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 text-[#18181B]"
+                : "absolute right-0 top-full mt-2.5 z-50 w-[320px] sm:w-[350px] max-h-[min(480px,calc(100dvh-96px))] flex flex-col rounded-2xl border border-[#E2E2DA] bg-white shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 text-[#18181B]"
+            }
+          >
+            <div className="shrink-0 flex items-center justify-between px-4 py-3 border-b border-[#E2E2DA] bg-[#FBFBF9]">
+              <div className="flex items-center gap-2">
+                <span className="text-xs sm:text-sm font-extrabold text-[#18181B]">
+                  함께하는 멤버
+                </span>
+                <span className="rounded-lg bg-[#F4F4F0] px-2 py-0.5 text-xs font-extrabold text-[#52525B]">
+                  {displayMembers.length}명
+                </span>
+              </div>
+              {totalOnlineCount > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#EDFAF4] px-2 py-0.5 text-[11px] font-extrabold text-[#1A9E7A]">
+                  <span className="size-1.5 rounded-full bg-[#1A9E7A]" />
+                  {totalOnlineCount}명 접속 중
+                </span>
+              )}
             </div>
-            {totalOnlineCount > 0 && (
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#EDFAF4] px-2 py-0.5 text-[11px] font-extrabold text-[#1A9E7A]">
-                <span className="size-1.5 rounded-full bg-[#1A9E7A]" />
-                {totalOnlineCount}명 접속 중
-              </span>
-            )}
-          </div>
 
-          <div className="max-h-[340px] overflow-y-auto divide-y divide-[#E2E2DA]/60 p-2">
+            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#E2E2DA]/60 p-2">
             {[...displayMembers]
               .sort((a, b) => {
                 const aOnline = onlineUserIds.has(Number(a.id)) ? 1 : 0
@@ -511,34 +567,40 @@ export function MembersBox({
               })}
           </div>
 
-          {/* 하단 링크 복사 바 */}
-          <div className="flex items-center justify-between gap-3 border-t border-[#E2E2DA] bg-[#FBFBF9] px-4 py-3">
-            <span className="text-xs font-semibold text-[#6B6B72] truncate">
-              링크를 공유해 동행자를 초대하세요
-            </span>
-            <button
-              type="button"
-              onClick={handleCopyInviteLink}
-              className={`shrink-0 flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition cursor-pointer ${copied
-                ? "bg-[#1A9E7A] text-white"
-                : "bg-[#18181B] hover:bg-[#27272A] text-white"
-                }`}
-            >
-              {copied ? (
-                <>
-                  <Check className="size-3.5" />
-                  <span>복사 완료</span>
-                </>
-              ) : (
-                <>
-                  <Link2 className="size-3.5" />
-                  <span>링크 복사</span>
-                </>
-              )}
-            </button>
+            {/* 하단 링크 복사 바 (항상 고정 노출) */}
+            <div className="shrink-0 flex items-center justify-between gap-3 border-t border-[#E2E2DA] bg-[#FBFBF9] px-4 py-3">
+              <span className="text-xs font-semibold text-[#6B6B72] truncate">
+                링크를 공유해 동행자를 초대하세요
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyInviteLink}
+                className={`shrink-0 flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition cursor-pointer ${copied
+                  ? "bg-[#1A9E7A] text-white"
+                  : "bg-[#18181B] hover:bg-[#27272A] text-white"
+                  }`}
+              >
+                {copied ? (
+                  <>
+                    <Check className="size-3.5" />
+                    <span>복사 완료</span>
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="size-3.5" />
+                    <span>링크 복사</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        )
+
+        if (isMobileViewport && portalPos && typeof document !== "undefined") {
+          return createPortal(popoverCard, document.body)
+        }
+        return popoverCard
+      })()}
     </div>
   )
 }
