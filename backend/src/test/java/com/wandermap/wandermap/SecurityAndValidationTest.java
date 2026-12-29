@@ -9,11 +9,17 @@ import com.wandermap.wandermap.domain.trip.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -22,6 +28,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @ActiveProfiles("test")
 @Transactional
 class SecurityAndValidationTest {
+
+    @Autowired
+    private AuthController authController;
 
     @Autowired
     private AuthService authService;
@@ -117,5 +126,57 @@ class SecurityAndValidationTest {
         assertThatThrownBy(() -> tripService.joinTrip(trip.getInviteCode(), outsider.getId()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("완료된 여행");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void changePasswordRevokesOldRefreshAndIssuesWorkingNewTokens() {
+        String email = "pw-rotate@test.com";
+        User user = userRepository.save(User.builder()
+                .email(email)
+                .password(passwordEncoder.encode("OldPass123"))
+                .nickname("비번토큰테스터")
+                .provider("LOCAL")
+                .emailVerified(true)
+                .build());
+
+        // 1. 기존 로그인으로 발급받은 refreshToken 확보
+        LoginRequest loginReq = new LoginRequest();
+        loginReq.setEmail(email);
+        loginReq.setPassword("OldPass123");
+        ResponseEntity<?> loginRes = authController.login(loginReq);
+        assertThat(loginRes.getStatusCode()).isEqualTo(HttpStatus.OK);
+        AuthTokenResponse initialTokens = (AuthTokenResponse) loginRes.getBody();
+        assertThat(initialTokens).isNotNull();
+        String oldRefreshToken = initialTokens.getRefreshToken();
+
+        // 2. 인증 컨텍스트 설정 후 비밀번호 변경 요청
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(user.getId(), null, List.of())
+        );
+        try {
+            ResponseEntity<?> changeRes = authController.changePassword(Map.of(
+                    "currentPassword", "OldPass123",
+                    "newPassword", "NewPass456",
+                    "newPasswordConfirm", "NewPass456"
+            ));
+            assertThat(changeRes.getStatusCode()).isEqualTo(HttpStatus.OK);
+            Map<String, Object> body = (Map<String, Object>) changeRes.getBody();
+            assertThat(body).isNotNull();
+            String newAccessToken = (String) body.get("accessToken");
+            String newRefreshToken = (String) body.get("refreshToken");
+            assertThat(newAccessToken).isNotBlank();
+            assertThat(newRefreshToken).isNotBlank().isNotEqualTo(oldRefreshToken);
+
+            // 3. 이전 refreshToken은 거부(401)
+            ResponseEntity<?> oldRefreshRes = authController.refresh(Map.of("refreshToken", oldRefreshToken));
+            assertThat(oldRefreshRes.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+
+            // 4. 새로 발급된 refreshToken은 갱신 성공(200)
+            ResponseEntity<?> newRefreshRes = authController.refresh(Map.of("refreshToken", newRefreshToken));
+            assertThat(newRefreshRes.getStatusCode()).isEqualTo(HttpStatus.OK);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 }

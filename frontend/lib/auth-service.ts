@@ -243,11 +243,21 @@ export const authService = {
 
   changePassword: async (
     payload: PasswordChangePayload
-  ): Promise<{ message: string; user?: UserResponse }> => {
-    const response = await apiClient.post<{ message: string; user?: UserResponse }>(
-      "/api/auth/password",
-      payload
-    )
+  ): Promise<{
+    message: string
+    user?: UserResponse
+    accessToken?: string
+    refreshToken?: string
+  }> => {
+    const response = await apiClient.post<{
+      message: string
+      user?: UserResponse
+      accessToken?: string
+      refreshToken?: string
+    }>("/api/auth/password", payload)
+    if (response.data.accessToken && response.data.refreshToken) {
+      authService.setTokens(response.data.accessToken, response.data.refreshToken)
+    }
     if (response.data.user && response.data.user.id) {
       authService.setSession(response.data.user)
     }

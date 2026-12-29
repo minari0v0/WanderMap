@@ -124,9 +124,12 @@ public class AuthController {
             String newPasswordConfirm = body != null && body.get("newPasswordConfirm") != null ? String.valueOf(body.get("newPasswordConfirm")) : null;
 
             UserResponse updatedUser = authService.changePassword(currentUserId, currentPassword, newPassword, newPasswordConfirm);
+            AuthTokenResponse tokens = issueTokens(updatedUser);
             return ResponseEntity.ok(Map.of(
                     "message", "비밀번호가 성공적으로 변경되었습니다.",
-                    "user", updatedUser
+                    "user", updatedUser,
+                    "accessToken", tokens.getAccessToken(),
+                    "refreshToken", tokens.getRefreshToken()
             ));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage(), "message", e.getMessage()));
